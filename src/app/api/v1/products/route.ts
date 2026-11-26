@@ -11,33 +11,40 @@ import {
 import { requireAdminApi } from '@/lib/admin-auth';
 
 export async function GET(req: NextRequest) {
-  const { searchParams } = new URL(req.url);
-  const includeInactive = searchParams.get('all') === '1';
-  if (includeInactive) {
-    const { errorResponse } = requireAdminApi(req);
-    if (errorResponse) return errorResponse;
+  try {
+    const { searchParams } = new URL(req.url);
+    const includeInactive = searchParams.get('all') === '1';
+    if (includeInactive) {
+      const { errorResponse } = requireAdminApi(req);
+      if (errorResponse) return errorResponse;
+    }
+
+    const cat = searchParams.get('cat') || undefined;
+    const q = searchParams.get('q') || undefined;
+    const age = searchParams.get('age') || undefined;
+    const maxArea = searchParams.get('maxArea') ? Number(searchParams.get('maxArea')) : undefined;
+    const budget = searchParams.get('budget') ? Number(searchParams.get('budget')) : undefined;
+    const sort = searchParams.get('sort') || undefined;
+
+    const [{ products, categories }, reviews, storage] = await Promise.all([
+      listProducts({ cat, q, age, maxArea, budget, sort, includeInactive }),
+      listReviews(),
+      getStorageEngineInfo()
+    ]);
+
+    return NextResponse.json({
+      ok: true,
+      storage,
+      categories,
+      products,
+      reviews
+    });
+  } catch (err: any) {
+    return NextResponse.json(
+      { ok: false, error: err?.message || 'Lỗi máy chủ khi tải sản phẩm' },
+      { status: 500 }
+    );
   }
-
-  const cat = searchParams.get('cat') || undefined;
-  const q = searchParams.get('q') || undefined;
-  const age = searchParams.get('age') || undefined;
-  const maxArea = searchParams.get('maxArea') ? Number(searchParams.get('maxArea')) : undefined;
-  const budget = searchParams.get('budget') ? Number(searchParams.get('budget')) : undefined;
-  const sort = searchParams.get('sort') || undefined;
-
-  const [{ products, categories }, reviews, storage] = await Promise.all([
-    listProducts({ cat, q, age, maxArea, budget, sort, includeInactive }),
-    listReviews(),
-    getStorageEngineInfo()
-  ]);
-
-  return NextResponse.json({
-    ok: true,
-    storage,
-    categories,
-    products,
-    reviews
-  });
 }
 
 export async function POST(req: NextRequest) {

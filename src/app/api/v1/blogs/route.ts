@@ -3,10 +3,17 @@ import { listBlogPosts, upsertBlogPost, deleteBlogPost } from '@/lib/db';
 import { requireAdminApi } from '@/lib/admin-auth';
 
 export async function GET(req: NextRequest) {
-  const { searchParams } = new URL(req.url);
-  const cat = searchParams.get('cat') || undefined;
-  const posts = await listBlogPosts(cat);
-  return NextResponse.json({ ok: true, posts });
+  try {
+    const { searchParams } = new URL(req.url);
+    const cat = searchParams.get('cat') || undefined;
+    const posts = await listBlogPosts(cat);
+    return NextResponse.json({ ok: true, posts });
+  } catch (err: any) {
+    return NextResponse.json(
+      { ok: false, error: err?.message || 'Lỗi máy chủ khi tải bài viết' },
+      { status: 500 }
+    );
+  }
 }
 
 export async function POST(req: NextRequest) {

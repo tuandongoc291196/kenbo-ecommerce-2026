@@ -5,8 +5,15 @@ import { requireAdminApi } from '@/lib/admin-auth';
 export async function GET(req: NextRequest) {
   const { errorResponse } = requireAdminApi(req);
   if (errorResponse) return errorResponse;
-  const leads = await listZaloLeads();
-  return NextResponse.json({ ok: true, leads });
+  try {
+    const leads = await listZaloLeads();
+    return NextResponse.json({ ok: true, leads });
+  } catch (err: any) {
+    return NextResponse.json(
+      { ok: false, error: err?.message || 'Lỗi máy chủ khi tải phiếu tư vấn' },
+      { status: 500 }
+    );
+  }
 }
 
 export async function POST(req: NextRequest) {

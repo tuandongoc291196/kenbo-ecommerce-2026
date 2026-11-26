@@ -210,8 +210,11 @@ export interface ReferralLogRecord {
   createdAt: string;
 }
 
-let pool: mysql.Pool | null = null;
-let schemaVerified = false;
+const globalForDb = globalThis as unknown as {
+  __kenboPool?: mysql.Pool | null;
+  __kenboSchemaVerified?: boolean;
+  __kenboEnsurePromise?: Promise<void> | null;
+};
 
 function toNull(val: unknown): string | null {
   if (val === undefined || val === null) return null;
@@ -230,9 +233,7 @@ function genCode(prefix: string, len: number): string {
   return out;
 }
 
-async function ensureSchema(p: mysql.Pool): Promise<void> {
-  if (schemaVerified) return;
-
+async function runEnsureSchema(p: mysql.Pool): Promise<void> {
   // Đảm bảo dữ liệu tham chiếu cơ bản tồn tại trên schema 3NF (không chạy ALTER DDL nặng mỗi lần khởi động)
   await p.query(`
     INSERT IGNORE INTO vouchers (code, title, discount_type, discount_value, max_discount_amount, min_order_amount, required_stars, is_active) VALUES
@@ -318,20 +319,44 @@ async function ensureSchema(p: mysql.Pool): Promise<void> {
       [defaultPwdHash]
     );
   }
+}
 
-  schemaVerified = true;
+async function ensureSchema(p: mysql.Pool): Promise<void> {
+  if (globalForDb.__kenboSchemaVerified) return;
+
+  // Trên Vercel production, schema 3NF, 40 sản phẩm & admin đã nạp sẵn lên Aiven nên bỏ qua truy vấn khởi động thừa
+  if (process.env.VERCEL === '1') {
+    globalForDb.__kenboSchemaVerified = true;
+    return;
+  }
+
+  if (!globalForDb.__kenboEnsurePromise) {
+    globalForDb.__kenboEnsurePromise = runEnsureSchema(p)
+      .then(() => {
+        globalForDb.__kenboSchemaVerified = true;
+      })
+      .finally(() => {
+        globalForDb.__kenboEnsurePromise = null;
+      });
+  }
+  await globalForDb.__kenboEnsurePromise;
 }
 
 async function getMySQLPool(): Promise<mysql.Pool> {
-  if (!pool) {
+  if (!globalForDb.__kenboPool) {
     const sslMode = (process.env.MYSQL_SSL || '').toUpperCase();
     const useSsl =
       sslMode === 'REQUIRED' ||
       sslMode === 'TRUE' ||
       sslMode === '1' ||
       String(process.env.DATABASE_URL || '').includes('ssl-mode=REQUIRED');
+    const isServerless = Boolean(
+      process.env.VERCEL ||
+        process.env.AWS_LAMBDA_FUNCTION_NAME ||
+        process.env.NODE_ENV === 'production'
+    );
 
-    pool = mysql.createPool({
+    globalForDb.__kenboPool = mysql.createPool({
       host: process.env.MYSQL_HOST || '127.0.0.1',
       port: Number(process.env.MYSQL_PORT || 3306),
       user: process.env.MYSQL_USER || 'root',
@@ -339,16 +364,24 @@ async function getMySQLPool(): Promise<mysql.Pool> {
       database: process.env.MYSQL_DATABASE || 'kenbo_ecommerce_2026',
       ssl: useSsl ? { rejectUnauthorized: false } : undefined,
       waitForConnections: true,
-      connectionLimit: 10,
+      connectionLimit: isServerless ? 1 : 3,
+      maxIdle: 1,
+      idleTimeout: 10000,
+      queueLimit: 0,
       connectTimeout: 10000
     });
   }
   try {
-    await ensureSchema(pool);
-    return pool;
+    await ensureSchema(globalForDb.__kenboPool);
+    return globalForDb.__kenboPool;
   } catch (err: any) {
-    pool = null;
-    schemaVerified = false;
+    const oldPool = globalForDb.__kenboPool;
+    globalForDb.__kenboPool = null;
+    globalForDb.__kenboSchemaVerified = false;
+    globalForDb.__kenboEnsurePromise = null;
+    if (oldPool) {
+      oldPool.end().catch(() => {});
+    }
     throw new Error(`Lỗi kết nối MySQL (${process.env.MYSQL_DATABASE || 'kenbo_ecommerce_2026'}): ${err.message}`);
   }
 }
