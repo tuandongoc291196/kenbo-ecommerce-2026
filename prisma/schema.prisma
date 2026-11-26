@@ -1,0 +1,381 @@
+// =====================================================================
+// PRISMA SCHEMA — KENBO ECOMMERCE 2026 (MySQL 8.0 - Normalized 3NF)
+// =====================================================================
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+model Category {
+  id        String    @id @db.VarChar(50)
+  name      String    @db.VarChar(100)
+  sortOrder Int       @default(0) @map("sort_order")
+  products  Product[]
+
+  @@map("categories")
+}
+
+model Product {
+  id             String   @id @db.VarChar(64)
+  name           String   @db.VarChar(200)
+  categoryId     String   @map("category_id") @db.VarChar(50)
+  price          Int
+  oldPrice       Int      @default(0) @map("old_price")
+  imageUrl       String   @map("image_url") @db.VarChar(500)
+  ageMin         Int      @default(0) @map("age_min")
+  ageMax         Int      @default(10) @map("age_max")
+  ageLabel       String   @map("age_label") @db.VarChar(50)
+  dimL           Int      @map("dim_l")
+  dimW           Int      @map("dim_w")
+  dimH           Int      @map("dim_h")
+  safetyLoad     String   @map("safety_load") @db.VarChar(255)
+  featureSummary String   @map("feature_summary") @db.Text
+  youtubeId      String   @map("youtube_id") @db.VarChar(50)
+  modelGlbUrl    String?  @map("model_glb_url") @db.VarChar(500)
+  modelUsdzUrl   String?  @map("model_usdz_url") @db.VarChar(500)
+  popularity     Int      @default(50)
+  stockQty       Int      @default(25) @map("stock_qty")
+  isActive       Boolean  @default(true) @map("is_active")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  category         Category          @relation(fields: [categoryId], references: [id], onUpdate: Cascade)
+  orderItems       OrderItem[]
+  reviews          Review[]
+  blogPostProducts BlogPostProduct[]
+  gameToys         GameToy[]
+
+  @@map("products")
+}
+
+model BlogCategory {
+  id        String     @id @db.VarChar(50)
+  name      String     @db.VarChar(100)
+  sortOrder Int        @default(0) @map("sort_order")
+  posts     BlogPost[]
+
+  @@map("blog_categories")
+}
+
+model BlogPost {
+  id            String   @id @db.VarChar(100)
+  title         String   @db.VarChar(255)
+  categoryId    String   @map("category_id") @db.VarChar(50)
+  targetAge     String   @map("target_age") @db.VarChar(50)
+  readTime      String   @map("read_time") @db.VarChar(50)
+  author        String   @db.VarChar(100)
+  publishedDate String   @map("published_date") @db.VarChar(30)
+  coverImage    String   @map("cover_image") @db.VarChar(500)
+  isFeatured    Boolean  @default(false) @map("is_featured")
+  excerpt       String   @db.Text
+  contentHtml   String   @map("content_html") @db.LongText
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  category        BlogCategory       @relation(fields: [categoryId], references: [id], onUpdate: Cascade)
+  takeaways       BlogPostTakeaway[]
+  relatedProducts BlogPostProduct[]
+
+  @@map("blog_posts")
+}
+
+model BlogPostTakeaway {
+  id        Int    @id @default(autoincrement())
+  blogId    String @map("blog_id") @db.VarChar(100)
+  sortOrder Int    @default(0) @map("sort_order")
+  content   String @db.Text
+
+  blog BlogPost @relation(fields: [blogId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@map("blog_post_takeaways")
+}
+
+model BlogPostProduct {
+  blogId    String @map("blog_id") @db.VarChar(100)
+  productId String @map("product_id") @db.VarChar(64)
+  sortOrder Int    @default(0) @map("sort_order")
+
+  blog    BlogPost @relation(fields: [blogId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  product Product  @relation(fields: [productId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@id([blogId, productId])
+  @@map("blog_post_products")
+}
+
+enum UserRole {
+  ADMIN
+  MEMBER
+}
+
+model User {
+  id           Int      @id @default(autoincrement())
+  username     String   @unique @db.VarChar(100)
+  email        String?  @unique @db.VarChar(150)
+  passwordHash String?  @map("password_hash") @db.VarChar(255)
+  role         UserRole @default(MEMBER)
+  isActive     Boolean  @default(true) @map("is_active")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+  members      Member[]
+
+  @@map("users")
+}
+
+model Member {
+  id            String   @id @db.VarChar(30)
+  userId        Int?     @map("user_id")
+  fullName      String?  @map("full_name") @db.VarChar(120)
+  email         String?  @db.VarChar(150)
+  gender        String?  @db.VarChar(20)
+  birthDate     String?  @map("birth_date") @db.VarChar(20)
+  province      String?  @db.VarChar(100)
+  district      String?  @db.VarChar(100)
+  ward          String?  @db.VarChar(100)
+  address       String?  @db.Text
+  childAgeGroup String?  @map("child_age_group") @db.VarChar(50)
+  note          String?  @db.Text
+  totalOrders   Int      @default(0) @map("total_orders")
+  totalSpent    Int      @default(0) @map("total_spent")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  user         User?          @relation(fields: [userId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  orders       Order[]
+  zaloLeads    ZaloLead[]
+  gameProfiles GameProgress[]
+
+  @@map("members")
+}
+
+model Voucher {
+  code              String         @id @db.VarChar(32)
+  title             String         @db.VarChar(150)
+  discountType      String         @map("discount_type") @db.VarChar(20)
+  discountValue     Int            @map("discount_value")
+  maxDiscountAmount Int            @default(0) @map("max_discount_amount")
+  minOrderAmount    Int            @default(0) @map("min_order_amount")
+  requiredStars     Int            @default(0) @map("required_stars")
+  isActive          Boolean        @default(true) @map("is_active")
+
+  claims VoucherClaim[]
+  orders Order[]
+
+  @@map("vouchers")
+}
+
+model Order {
+  id              Int      @id @default(autoincrement())
+  orderCode       String   @unique @map("order_code") @db.VarChar(32)
+  memberId        String   @map("member_id") @db.VarChar(30)
+  customerName    String?  @map("customer_name") @db.VarChar(120)
+  customerPhone   String   @map("customer_phone") @db.VarChar(30)
+  province        String?  @db.VarChar(100)
+  shippingAddress String?  @map("shipping_address") @db.Text
+  paymentMethod   String   @default("COD") @map("payment_method") @db.VarChar(50)
+  paymentStatus   String   @default("UNPAID") @map("payment_status") @db.VarChar(30)
+  orderStatus     String   @default("PENDING") @map("order_status") @db.VarChar(30)
+  subtotalAmount  Int      @map("subtotal_amount")
+  shippingFee     Int      @default(0) @map("shipping_fee")
+  voucherCode     String?  @map("voucher_code") @db.VarChar(32)
+  discountAmount  Int      @default(0) @map("discount_amount")
+  referralCode    String?  @map("referral_code") @db.VarChar(20)
+  totalAmount     Int      @map("total_amount")
+  customerNote    String?  @map("customer_note") @db.Text
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  member       Member        @relation(fields: [memberId], references: [id], onUpdate: Cascade)
+  voucher      Voucher?      @relation(fields: [voucherCode], references: [code], onDelete: SetNull, onUpdate: Cascade)
+  items        OrderItem[]
+  referralLogs ReferralLog[]
+
+  @@map("orders")
+}
+
+model OrderItem {
+  id          Int    @id @default(autoincrement())
+  orderId     Int    @map("order_id")
+  productId   String @map("product_id") @db.VarChar(64)
+  productName String @map("product_name") @db.VarChar(200)
+  unitPrice   Int    @map("unit_price")
+  quantity    Int
+  lineTotal   Int    @map("line_total")
+
+  order   Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id], onUpdate: Cascade)
+
+  @@map("order_items")
+}
+
+model ZaloLead {
+  id          Int      @id @default(autoincrement())
+  leadCode    String   @unique @map("lead_code") @db.VarChar(32)
+  memberId    String?  @map("member_id") @db.VarChar(30)
+  parentName  String   @map("parent_name") @db.VarChar(120)
+  zaloPhone   String   @map("zalo_phone") @db.VarChar(30)
+  inquiryType String   @map("inquiry_type") @db.VarChar(255)
+  chatContext String?  @map("chat_context") @db.Text
+  status      String   @default("NEW") @db.VarChar(30)
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  member Member? @relation(fields: [memberId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+
+  @@map("zalo_leads")
+}
+
+model Review {
+  id           Int      @id @default(autoincrement())
+  productId    String?  @map("product_id") @db.VarChar(64)
+  reviewerName String   @map("reviewer_name") @db.VarChar(120)
+  reviewerSub  String   @map("reviewer_sub") @db.VarChar(200)
+  rating       Int      @default(5)
+  comment      String   @db.Text
+  isVerified   Boolean  @default(true) @map("is_verified")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  product Product? @relation(fields: [productId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+
+  @@map("reviews")
+}
+
+enum MiniGameMode {
+  swing
+  balance
+  race
+}
+
+model GameToy {
+  id           String       @id @db.VarChar(64)
+  name         String       @db.VarChar(150)
+  productId    String?      @map("product_id") @db.VarChar(64)
+  miniGameMode MiniGameMode @default(swing) @map("mini_game_mode")
+
+  product      Product?       @relation(fields: [productId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  missions     GameMission[]
+  gameProfiles GameProgress[]
+
+  @@map("game_toys")
+}
+
+model GameMission {
+  id           String @id @db.VarChar(80)
+  toyId        String @map("toy_id") @db.VarChar(64)
+  missionIndex Int    @map("mission_index")
+  emoji        String @db.VarChar(16)
+  name         String @db.VarChar(120)
+  actionDesc   String @map("action_desc") @db.VarChar(255)
+  baseTarget   Int    @map("base_target")
+  unit         String @db.VarChar(40)
+  rewardStars  Int    @default(2) @map("reward_stars")
+
+  toy         GameToy          @relation(fields: [toyId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  missionLogs GameMissionLog[]
+
+  @@unique([toyId, missionIndex], map: "uq_toy_mission_idx")
+  @@map("game_missions")
+}
+
+model GameBadge {
+  code        String @id @db.VarChar(50)
+  title       String @db.VarChar(120)
+  emoji       String @db.VarChar(16)
+  description String @db.VarChar(255)
+
+  unlocks GameBadgeUnlock[]
+
+  @@map("game_badges")
+}
+
+model GameProgress {
+  sessionKey     String   @id @map("session_key") @db.VarChar(64)
+  continueCode   String?  @unique @map("continue_code") @db.VarChar(16)
+  parentPhone    String?  @map("parent_phone") @db.VarChar(30)
+  childNickname  String?  @map("child_nickname") @db.VarChar(80)
+  selectedAge    String?  @map("selected_age") @db.VarChar(20)
+  childGender    String?  @map("child_gender") @db.VarChar(16)
+  childHeightCm  Int      @default(105) @map("child_height_cm")
+  childWeightKg  Decimal? @map("child_weight_kg") @db.Decimal(5, 2)
+  bearSkin       String   @default("cacao") @map("bear_skin") @db.VarChar(30)
+  selectedToyId  String?  @map("selected_toy_id") @db.VarChar(64)
+  stars          Int      @default(0)
+  swingWins      Int      @default(0) @map("swing_wins")
+  streakCount    Int      @default(1) @map("streak_count")
+  lastPlayDate   String?  @map("last_play_date") @db.VarChar(20)
+  petHunger      Int      @default(75) @map("pet_hunger")
+  petThirst      Int      @default(75) @map("pet_thirst")
+  petFun         Int      @default(75) @map("pet_fun")
+  petFeedsLeft   Int      @default(4) @map("pet_feeds_left")
+  referralCode   String?  @unique @map("referral_code") @db.VarChar(20)
+  referredByCode String?  @map("referred_by_code") @db.VarChar(20)
+  installDate    String?  @map("install_date") @db.VarChar(20)
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  parentMember  Member?           @relation(fields: [parentPhone], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  selectedToy   GameToy?          @relation(fields: [selectedToyId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  missionLogs   GameMissionLog[]
+  badgeUnlocks  GameBadgeUnlock[]
+  voucherClaims VoucherClaim[]
+  referralsSent ReferralLog[]     @relation("ReferrerCode")
+  referralsRecv ReferralLog[]     @relation("RefereeSession")
+
+  @@map("game_progress")
+}
+
+model GameMissionLog {
+  id             Int      @id @default(autoincrement())
+  sessionKey     String   @map("session_key") @db.VarChar(64)
+  missionId      String   @map("mission_id") @db.VarChar(80)
+  completedCount Int      @default(1) @map("completed_count")
+  completedAt    DateTime @default(now()) @map("completed_at")
+
+  session GameProgress @relation(fields: [sessionKey], references: [sessionKey], onDelete: Cascade, onUpdate: Cascade)
+  mission GameMission  @relation(fields: [missionId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@unique([sessionKey, missionId], map: "uq_session_mission")
+  @@map("game_mission_logs")
+}
+
+model GameBadgeUnlock {
+  id         Int      @id @default(autoincrement())
+  sessionKey String   @map("session_key") @db.VarChar(64)
+  badgeCode  String   @map("badge_code") @db.VarChar(50)
+  unlockedAt DateTime @default(now()) @map("unlocked_at")
+
+  session GameProgress @relation(fields: [sessionKey], references: [sessionKey], onDelete: Cascade, onUpdate: Cascade)
+  badge   GameBadge    @relation(fields: [badgeCode], references: [code], onDelete: Cascade, onUpdate: Cascade)
+
+  @@unique([sessionKey, badgeCode], map: "uq_session_badge")
+  @@map("game_badge_unlocks")
+}
+
+model VoucherClaim {
+  id          Int      @id @default(autoincrement())
+  sessionKey  String   @map("session_key") @db.VarChar(64)
+  voucherCode String   @map("voucher_code") @db.VarChar(32)
+  unlockedAt  DateTime @default(now()) @map("unlocked_at")
+  expiresAt   DateTime @map("expires_at")
+  isUsed      Boolean  @default(false) @map("is_used")
+
+  session GameProgress @relation(fields: [sessionKey], references: [sessionKey], onDelete: Cascade, onUpdate: Cascade)
+  voucher Voucher      @relation(fields: [voucherCode], references: [code], onDelete: Cascade, onUpdate: Cascade)
+
+  @@unique([sessionKey, voucherCode], map: "uq_claim_session_voucher")
+  @@map("voucher_claims")
+}
+
+model ReferralLog {
+  id                Int      @id @default(autoincrement())
+  referrerCode      String   @map("referrer_code") @db.VarChar(20)
+  refereeSessionKey String   @map("referee_session_key") @db.VarChar(64)
+  orderCode         String?  @map("order_code") @db.VarChar(32)
+  rewardStatus      String   @default("PLAYED") @map("reward_status") @db.VarChar(30)
+  createdAt         DateTime @default(now()) @map("created_at")
+
+  referrer GameProgress @relation("ReferrerCode", fields: [referrerCode], references: [referralCode], onDelete: Cascade, onUpdate: Cascade)
+  referee  GameProgress @relation("RefereeSession", fields: [refereeSessionKey], references: [sessionKey], onDelete: Cascade, onUpdate: Cascade)
+  order    Order?       @relation(fields: [orderCode], references: [orderCode], onDelete: SetNull, onUpdate: Cascade)
+
+  @@map("referral_logs")
+}

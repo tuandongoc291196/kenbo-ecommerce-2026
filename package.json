@@ -1,0 +1,25 @@
+{
+  "name": "kenbo-ecommerce-2026-fullstack",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev -p 3000",
+    "build": "next build",
+    "start": "next start -p 3000",
+    "db:extract": "node database/extract_assets.mjs",
+    "db:setup-mysql": "node database/setup_mysql.mjs"
+  },
+  "dependencies": {
+    "@google/genai": "^3.6.1",
+    "mysql2": "^3.11.5",
+    "next": "^15.1.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "typescript": "^5.7.2"
+  }
+}
