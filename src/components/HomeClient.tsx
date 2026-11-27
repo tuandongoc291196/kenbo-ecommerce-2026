@@ -15,7 +15,7 @@ export default function HomeClient({
   initialReviews: Review[];
 }) {
   const router = useRouter();
-  const { addCart, openChatWithContext } = useStore();
+  const { addCart, openChatWithContext, categories } = useStore();
 
   const [fAge, setFAge] = useState('');
   const [fArea, setFArea] = useState('');
@@ -24,6 +24,12 @@ export default function HomeClient({
 
   const featuredProducts = initialProducts.slice(0, 6);
   const featuredBlogs = initialBlogs.slice(0, 3);
+  const quickCategories =
+    categories.length > 0
+      ? categories
+      : Array.from(
+          new Map(initialProducts.map((p) => [p.categoryId, { id: p.categoryId, name: p.categoryName, sortOrder: 0 }])).values()
+        );
 
   function handleFinderSubmit() {
     const params = new URLSearchParams();
@@ -36,8 +42,8 @@ export default function HomeClient({
 
   return (
     <main className="wrap" id="top">
-      {/* HERO BENTO */}
-      <section className="bento" aria-label="Giới thiệu">
+      {/* HERO BENTO (4x2 đối xứng, ưu tiên SEO & sản phẩm) */}
+      <section className="bento" aria-label="Giới thiệu sản phẩm Kenbo">
         <div className="cell hero">
           <img
             src="/uploads/products/hero-banner.png"
@@ -48,19 +54,15 @@ export default function HomeClient({
             <span className="pill">Gỗ tự nhiên · Cho bé 0–10 tuổi</span>
             <h1>Con vận động khỏe, nhà vẫn gọn xinh</h1>
             <p>
-              Xà đu, Pikler, nôi gỗ và đồ chơi Montessori bằng gỗ tự nhiên — và lần đầu tiên, ba mẹ{' '}
-              <strong>ướm thử kích thước thật vào phòng</strong> trước khi mua.
+              Xà đu, Pikler, nôi gỗ và đồ chơi Montessori bằng gỗ tự nhiên — gia công tinh xảo tại xưởng Kenbo, tối ưu không gian cho gia đình Việt.
             </p>
             <div className="row">
               <Link className="btn btn-sun" href="/san-pham">
                 Xem tất cả sản phẩm
               </Link>
-              <Link className="btn btn-ghost" href="/vr-studio">
-                🥽 Mở VR Studio
-              </Link>
-              <Link className="btn btn-sage" href="/kenbo-hero">
-                🎮 Chơi Kenbo Hero
-              </Link>
+              <a className="btn btn-ghost" href="#finder">
+                Tìm món theo tuổi bé →
+              </a>
             </div>
           </div>
         </div>
@@ -90,54 +92,47 @@ export default function HomeClient({
         </button>
 
         <div className="cell">
-          <div className="ic">🪵</div>
+          <div className="ic" aria-hidden="true">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#647646" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z" />
+              <path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12" />
+            </svg>
+          </div>
           <h3>Gỗ tự nhiên, mài nhẵn</h3>
           <p>Bề mặt mài mịn, các góc và mối nối bo tròn — không lo con trầy xước tay chân khi leo trèo.</p>
         </div>
 
         <div className="cell">
-          <div className="ic">🛡️</div>
+          <div className="ic" aria-hidden="true">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#8F6537" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />
+              <path d="m9 12 2 2 4-4" />
+            </svg>
+          </div>
           <h3>An toàn là ô riêng</h3>
           <p>Mỗi sản phẩm ghi rõ độ tuổi, tải trọng và vùng an toàn quanh khung — ba mẹ kiểm tra trước, không mua mù.</p>
         </div>
-
-        <div className="cell vrcell">
-          <div className="ic" style={{ background: 'rgba(255,255,255,.55)', borderColor: '#F3DCA6' }}>
-            🥽
-          </div>
-          <h3>VR Virtual — xem kích thước thật</h3>
-          <p>Kéo món đồ vào sơ đồ phòng, so chiều cao với bé, hoặc bật camera ướm thử ngay tại chỗ.</p>
-          <p style={{ marginTop: 12 }}>
-            <Link className="btn btn-sun" href="/vr-studio">
-              Mở trang VR Studio →
-            </Link>
-          </p>
-        </div>
-
-        <div className="cell">
-          <div className="ic">🎬</div>
-          <h3>Video lắp ráp đi kèm</h3>
-          <p>Ba mẹ tự lắp tại nhà theo video hướng dẫn từng bước của Kenbo — khung lên vững chãi, không rung lắc.</p>
-        </div>
-
-        <div className="cell gamecell">
-          <div className="ic" style={{ background: 'rgba(255,255,255,.6)' }}>
-            🎮
-          </div>
-          <h3>Game Kenbo Hero 2.0 — Trang chơi riêng</h3>
-          <p>
-            Bé vận động thật theo nhịp đếm, chinh phục 5 đảo nhiệm vụ và thử thách 3 Mini-game 3 cấp độ để nhận sao đổi Voucher thật!
-          </p>
-          <p style={{ marginTop: 12 }}>
-            <Link className="btn btn-sun" href="/kenbo-hero">
-              Vào trang Game ngay →
-            </Link>
-          </p>
-        </div>
       </section>
 
+      {/* DANH MỤC CHỦ LỰC (SEO INTERNAL LINKS) */}
+      <nav className="chips" aria-label="Danh mục sản phẩm chủ lực" style={{ margin: '14px 0 4px' }}>
+        <Link className="chip on" href="/san-pham" style={{ textDecoration: 'none' }}>
+          Tất cả ({initialProducts.length})
+        </Link>
+        {quickCategories.map((c) => (
+          <Link
+            key={c.id}
+            className="chip"
+            href={`/san-pham?cat=${encodeURIComponent(c.id)}`}
+            style={{ textDecoration: 'none' }}
+          >
+            {c.name}
+          </Link>
+        ))}
+      </nav>
+
       {/* TOY FINDER */}
-      <section className="finder" aria-label="Tìm đồ theo nhu cầu">
+      <section className="finder" id="finder" aria-label="Tìm đồ theo nhu cầu">
         <h2>Chưa biết chọn món nào? Trả lời 3 câu — 30 giây</h2>
         <p style={{ margin: 0, color: 'var(--ink2)' }}>
           Lọc theo tuổi của bé, diện tích góc chơi và ngân sách của gia đình.
