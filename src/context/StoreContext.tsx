@@ -4,6 +4,12 @@ import React, { createContext, useContext, useEffect, useRef, useState } from 'r
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 
+export interface Category {
+  id: string;
+  name: string;
+  sortOrder: number;
+}
+
 export interface Product {
   id: string;
   name: string;
@@ -54,6 +60,7 @@ export interface Review {
 }
 
 interface StoreContextValue {
+  categories: Category[];
   products: Product[];
   blogs: BlogPost[];
   reviews: Review[];
@@ -111,12 +118,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const isAdmin = pathname?.startsWith('/admin');
 
+  const [categories, setCategories] = useState<Category[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [blogs, setBlogs] = useState<BlogPost[]>([]);
   const [reviews, setReviews] = useState<Review[]>([]);
 
-  // Search bar in header
+  // Header search & 2-level dropdown nav
   const [headerSearch, setHeaderSearch] = useState('');
+  const [openNavMenu, setOpenNavMenu] = useState<'products' | 'about' | null>(null);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const navRef = useRef<HTMLElement | null>(null);
 
   // Session & Game shared state
   const [sessionKey, setSessionKey] = useState('default-family');
@@ -223,6 +234,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           fetch(`/api/v1/game?sessionKey=${encodeURIComponent(sk)}`).then((r) => r.json())
         ]);
         if (pRes.ok) {
+          setCategories(pRes.categories || []);
           setProducts(pRes.products || []);
           setReviews(pRes.reviews || []);
         }
@@ -240,6 +252,21 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }
     }
     loadShared();
+  }, []);
+
+  useEffect(() => {
+    setOpenNavMenu(null);
+    setMobileNavOpen(false);
+  }, [pathname]);
+
+  useEffect(() => {
+    function handleOutside(e: MouseEvent) {
+      if (navRef.current && !navRef.current.contains(e.target as Node)) {
+        setOpenNavMenu(null);
+      }
+    }
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
   }, []);
 
   // Save cart & estimate shipping
@@ -454,7 +481,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }
   }
 
+  const navCategories: Category[] =
+    categories.length > 0
+      ? categories
+      : Array.from(
+          new Map(products.map((p) => [p.categoryId, { id: p.categoryId, name: p.categoryName, sortOrder: 0 }])).values()
+        );
+
   const value: StoreContextValue = {
+    categories,
     products,
     blogs,
     reviews,
@@ -501,54 +536,177 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     <StoreContext.Provider value={value}>
       <header>
         <div className="wrap hbar">
-          <Link className="logo" href="/">
-            <span className="dot">K</span>
-            <span>
-              KENBO<small>ĐỒ CHƠI GỖ VẬN ĐỘNG</small>
-            </span>
+          <Link className="logo" href="/" aria-label="Đồ chơi Kenbo - Trang chủ">
+            <img src="/uploads/logo/logokennbo.png" alt="Đồ chơi Kenbo" className="logo-img" />
           </Link>
-          <nav className="main" aria-label="Menu chính">
-            <Link href="/san-pham" className={pathname?.startsWith('/san-pham') ? 'nav-active' : ''}>
-              Sản phẩm
+
+          <nav
+            ref={navRef}
+            className={`main ${mobileNavOpen ? 'open' : ''}`}
+            aria-label="Menu chính"
+          >
+            <div
+              className={`nav-dd ${openNavMenu === 'products' ? 'open' : ''}`}
+              onMouseEnter={() => setOpenNavMenu('products')}
+              onMouseLeave={() => setOpenNavMenu(null)}
+            >
+              <div className={`nav-pill ${pathname?.startsWith('/san-pham') ? 'nav-active' : ''}`}>
+                <Link
+                  href="/san-pham"
+                  onClick={() => {
+                    setOpenNavMenu(null);
+                    setMobileNavOpen(false);
+                  }}
+                >
+                  Sản phẩm
+                </Link>
+                <button
+                  type="button"
+                  className="nav-caret"
+                  aria-label="Mở danh mục sản phẩm"
+                  aria-expanded={openNavMenu === 'products'}
+                  onClick={() => setOpenNavMenu((cur) => (cur === 'products' ? null : 'products'))}
+                >
+                  ▾
+                </button>
+              </div>
+              <div className="nav-sub" role="menu" aria-label="Danh mục sản phẩm">
+                <Link
+                  href="/san-pham"
+                  className={pathname === '/san-pham' ? 'sub-active' : ''}
+                  onClick={() => {
+                    setOpenNavMenu(null);
+                    setMobileNavOpen(false);
+                  }}
+                >
+                  Tất cả sản phẩm
+                </Link>
+                {navCategories.length > 0 && <div className="nav-sub-divider" />}
+                {navCategories.map((c) => (
+                  <Link
+                    key={c.id}
+                    href={`/san-pham?cat=${encodeURIComponent(c.id)}`}
+                    onClick={() => {
+                      setOpenNavMenu(null);
+                      setMobileNavOpen(false);
+                    }}
+                  >
+                    {c.name}
+                  </Link>
+                ))}
+              </div>
+            </div>
+
+            <Link
+              href="/vr-studio"
+              className={`nav-link ${pathname?.startsWith('/vr-studio') ? 'nav-active' : ''}`}
+              onClick={() => setMobileNavOpen(false)}
+            >
+              VR&amp;3D
             </Link>
-            <Link href="/vr-studio" className={pathname?.startsWith('/vr-studio') ? 'nav-active' : ''}>
-              VR kích thước thật
+            <Link
+              href="/kenbo-hero"
+              className={`nav-link ${pathname?.startsWith('/kenbo-hero') ? 'nav-active' : ''}`}
+              onClick={() => setMobileNavOpen(false)}
+            >
+              Kenbo Hero
             </Link>
-            <Link href="/kenbo-hero" className={pathname?.startsWith('/kenbo-hero') ? 'nav-active' : ''}>
-              Game Kenbo Hero
+            <Link
+              href="/blog"
+              className={`nav-link ${pathname?.startsWith('/blog') ? 'nav-active' : ''}`}
+              onClick={() => setMobileNavOpen(false)}
+            >
+              Cẩm nang
             </Link>
-            <Link href="/blog" className={pathname?.startsWith('/blog') ? 'nav-active' : ''}>
-              Cẩm nang Blog
-            </Link>
-            <Link href="/ve-kenbo" className={pathname?.startsWith('/ve-kenbo') ? 'nav-active' : ''}>
-              Về Kenbo
-            </Link>
-            <Link href="/lien-he" className={pathname?.startsWith('/lien-he') ? 'nav-active' : ''}>
-              Liên hệ
-            </Link>
-            <Link href="/tra-cuu-don" className={pathname?.startsWith('/tra-cuu-don') ? 'nav-active' : ''}>
+
+            <div
+              className={`nav-dd ${openNavMenu === 'about' ? 'open' : ''}`}
+              onMouseEnter={() => setOpenNavMenu('about')}
+              onMouseLeave={() => setOpenNavMenu(null)}
+            >
+              <button
+                type="button"
+                className={`nav-link ${pathname?.startsWith('/ve-kenbo') || pathname?.startsWith('/lien-he') ? 'nav-active' : ''}`}
+                aria-expanded={openNavMenu === 'about'}
+                onClick={() => setOpenNavMenu((cur) => (cur === 'about' ? null : 'about'))}
+              >
+                Giới thiệu <span className="nav-caret" aria-hidden="true">▾</span>
+              </button>
+              <div className="nav-sub" role="menu" aria-label="Giới thiệu">
+                <Link
+                  href="/ve-kenbo"
+                  className={pathname?.startsWith('/ve-kenbo') ? 'sub-active' : ''}
+                  onClick={() => {
+                    setOpenNavMenu(null);
+                    setMobileNavOpen(false);
+                  }}
+                >
+                  Về Kenbo
+                </Link>
+                <Link
+                  href="/lien-he"
+                  className={pathname?.startsWith('/lien-he') ? 'sub-active' : ''}
+                  onClick={() => {
+                    setOpenNavMenu(null);
+                    setMobileNavOpen(false);
+                  }}
+                >
+                  Liên hệ
+                </Link>
+              </div>
+            </div>
+
+            <Link
+              href="/tra-cuu-don"
+              className={`nav-link ${pathname?.startsWith('/tra-cuu-don') ? 'nav-active' : ''}`}
+              onClick={() => setMobileNavOpen(false)}
+            >
               Tra cứu đơn
             </Link>
           </nav>
-          <form
-            className="hsearch"
-            onSubmit={(e) => {
-              e.preventDefault();
-              const clean = headerSearch.trim();
-              router.push(clean ? `/san-pham?q=${encodeURIComponent(clean)}` : '/san-pham');
-            }}
-          >
-            <input
-              type="search"
-              value={headerSearch}
-              onChange={(e) => setHeaderSearch(e.target.value)}
-              placeholder="Tìm xà đu, pikler, nôi gỗ…"
-              aria-label="Tìm sản phẩm"
-            />
-          </form>
-          <button className="cartbtn" onClick={() => setDrawerOpen(true)}>
-            Giỏ hàng <span className="n">{cartCount}</span>
-          </button>
+
+          <div className="hactions">
+            <form
+              className="hsearch"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const clean = headerSearch.trim();
+                router.push(clean ? `/san-pham?q=${encodeURIComponent(clean)}` : '/san-pham');
+              }}
+            >
+              <span className="hsearch-ic" aria-hidden="true">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+                  <circle cx="11" cy="11" r="8" />
+                  <path d="m21 21-4.3-4.3" />
+                </svg>
+              </span>
+              <input
+                type="search"
+                value={headerSearch}
+                onChange={(e) => setHeaderSearch(e.target.value)}
+                placeholder="Tìm xà đu, pikler, nôi gỗ…"
+                aria-label="Tìm sản phẩm"
+              />
+            </form>
+            <button type="button" className="cartbtn" onClick={() => setDrawerOpen(true)}>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <circle cx="8" cy="21" r="1" />
+                <circle cx="19" cy="21" r="1" />
+                <path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12" />
+              </svg>
+              <span>Giỏ hàng</span>
+              <span className="n">{cartCount}</span>
+            </button>
+            <button
+              type="button"
+              className="hmenu-btn"
+              aria-label="Mở menu"
+              aria-expanded={mobileNavOpen}
+              onClick={() => setMobileNavOpen((v) => !v)}
+            >
+              {mobileNavOpen ? '✕' : '☰'}
+            </button>
+          </div>
         </div>
       </header>
 
