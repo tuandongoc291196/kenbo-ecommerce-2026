@@ -4,6 +4,16 @@ import React, { Suspense, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useStore } from '@/context/StoreContext';
+import {
+  BEAR_PALETTES,
+  BearAvatar,
+  BearExerciseDemo,
+  drawCuteApple,
+  drawCuteBear,
+  drawCutePillow,
+  drawCuteStar,
+  drawWoodenFoxBike
+} from '@/components/KenboBearCanvas';
 
 interface Mission {
   emo: string;
@@ -68,12 +78,12 @@ const BEAR_SKINS: Record<string, { emo: string; name: string; bg: string; color:
 function makeParentalChallenge() {
   const useMult = Math.random() > 0.5;
   if (useMult) {
-    const a = Math.floor(Math.random() * 5) + 3; // 3..7
-    const b = Math.floor(Math.random() * 6) + 4; // 4..9
+    const a = Math.floor(Math.random() * 5) + 3;
+    const b = Math.floor(Math.random() * 6) + 4;
     return { text: `${a} × ${b} = ?`, expected: a * b, ans: '' };
   }
-  const a = Math.floor(Math.random() * 14) + 12; // 12..25
-  const b = Math.floor(Math.random() * 11) + 7; // 7..17
+  const a = Math.floor(Math.random() * 14) + 12;
+  const b = Math.floor(Math.random() * 11) + 7;
   return { text: `${a} + ${b} = ?`, expected: a + b, ans: '' };
 }
 
@@ -92,11 +102,9 @@ function KenboHeroContent() {
     toast
   } = useStore();
 
-  // Workspace Tab
   const [activeZone, setActiveZone] = useState<'islands' | 'minigames' | 'bear'>('islands');
   const [soundOn, setSoundOn] = useState(true);
 
-  // Game Profile State
   const [continueCode, setContinueCode] = useState('');
   const [referralCode, setReferralCode] = useState('');
   const [bearSkin, setBearSkin] = useState('cacao');
@@ -114,7 +122,7 @@ function KenboHeroContent() {
   const [gameDone, setGameDone] = useState<Record<string, boolean>>({});
   const [swingWins, setSwingWins] = useState(0);
 
-  // Active Mission & Anti-Spam Rhythm Coach State
+  // Active Mission & Rhythm Coach State
   const [gameCur, setGameCur] = useState<number | null>(null);
   const [gameCount, setGameCount] = useState(0);
   const [rhythmPct, setRhythmPct] = useState(100);
@@ -122,47 +130,52 @@ function KenboHeroContent() {
   const [safetyChecked, setSafetyChecked] = useState(false);
   const [parentOk, setParentOk] = useState(false);
   const [holdProgress, setHoldProgress] = useState(0);
+  const [celebrateTick, setCelebrateTick] = useState(0);
   const holdTimerRef = useRef<any>(null);
 
-  // Mini-game Canvas State (3 Modes × 3 Difficulty Levels)
+  // Mini-game Canvas State (3 Modes × 3 Levels)
   const [miniGameMode, setMiniGameMode] = useState<'swing' | 'balance' | 'race'>('swing');
   const [miniLevel, setMiniLevel] = useState<1 | 2 | 3>(1);
-  const [windVal, setWindVal] = useState(0);
   const swingCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
+  const balSteerRef = useRef<-1 | 0 | 1>(0);
+  const keySteerRef = useRef<{ left: boolean; right: boolean }>({ left: false, right: false });
 
   const gameStateRef = useRef({
     t: 0,
-    // Shared particles
     particles: [] as { x: number; y: number; vx: number; vy: number; life: number; color: string }[],
-    // Swing
+    // Mini-Game 1: Swing (calibrated parabolic reach)
     swMode: 'swing' as 'swing' | 'fly' | 'land' | 'miss',
     swX: 0,
     swY: 0,
     swVx: 0,
     swVy: 0,
     swWind: 0,
-    swPlatX: 480,
+    swPlatX: 430,
     swPlatDir: 1,
     swStars: [] as { x: number; y: number; got: boolean }[],
     swCollected: 0,
-    // Balance
+    swStatusMsg: '',
+    // Mini-Game 2: Balance (damped, responsive & fair)
     balAngle: 0,
     balVel: 0,
-    balBearX: 0, // -1..1 normalized on plank
+    balBearX: 0,
     balTimer: 0,
     balActive: false,
     balStars: 0,
     balItems: [] as { x: number; y: number; vy: number; kind: 'star' | 'weight' }[],
-    balWind: 0,
-    // Race
+    balSpawnTick: 0,
+    balResultMsg: '',
+    // Mini-Game 3: Race (fair lane waves, full fox bike bear)
     raceLane: 1,
+    raceDrawY: 185,
     raceDist: 0,
     raceActive: false,
     raceStars: 0,
-    raceLives: 2,
+    raceLives: 3,
     raceInvuln: 0,
-    raceObs: [] as { x: number; lane: number; kind: 'pillow' | 'star' | 'apple' }[]
+    raceObs: [] as { x: number; lane: number; kind: 'pillow' | 'star' | 'apple' }[],
+    raceResultMsg: ''
   });
 
   // Parental Portal Modal
@@ -173,9 +186,10 @@ function KenboHeroContent() {
   const [restoreInput, setRestoreInput] = useState('');
   const medalCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
-  // Latest state refs to avoid stale closures in persistGame & canvas
   const soundOnRef = useRef(soundOn);
   soundOnRef.current = soundOn;
+  const gameStarsRef = useRef(gameStars);
+  gameStarsRef.current = gameStars;
 
   function playTone(freq: number, dur = 0.12, type: OscillatorType = 'sine') {
     if (!soundOnRef.current || typeof window === 'undefined') return;
@@ -233,7 +247,6 @@ function KenboHeroContent() {
     if (claimsList) setVoucherClaims(claimsList);
   }
 
-  // Load initial game profile
   useEffect(() => {
     if (!sessionKey || sessionKey === 'default-family') return;
     fetch(`/api/v1/game?sessionKey=${encodeURIComponent(sessionKey)}`)
@@ -281,7 +294,7 @@ function KenboHeroContent() {
       .catch(() => {});
   }
 
-  // Anti-spam Rhythm Cooldown for repetitive missions (1.4s per rep)
+  // Anti-spam Rhythm Cooldown (1.4s per rep)
   useEffect(() => {
     if (rhythmPct >= 100) return;
     const id = setInterval(() => {
@@ -294,7 +307,7 @@ function KenboHeroContent() {
     return () => clearInterval(id);
   }, [rhythmPct]);
 
-  // Real-second timer for duration-based missions ("giây giữ", "giây treo", "giây đứng")
+  // Real-second timer for duration missions
   useEffect(() => {
     if (!timerRunning || !gameToy || gameCur === null) return;
     const m = MISSIONS[gameToy][gameCur];
@@ -303,6 +316,7 @@ function KenboHeroContent() {
       setGameCount((prev) => {
         if (prev + 1 >= target) {
           setTimerRunning(false);
+          setCelebrateTick((c) => c + 1);
           playTone(880, 0.25);
           toast('🎉 Đủ thời gian giữ tư thế rồi! Ba mẹ xác nhận cho bé nhé!');
           return target;
@@ -314,93 +328,119 @@ function KenboHeroContent() {
     return () => clearInterval(id);
   }, [timerRunning, gameToy, gameCur, gameAge]);
 
-  // Setup mini-game level state whenever mode or level changes
+  // Ballistic helper shared between live aim preview and actual release
+  function computeSwingState(tVal: number, lvl: 1 | 2 | 3, wind: number) {
+    const ax = 135;
+    const ay = 34;
+    const len = 128;
+    const speedMult = lvl === 1 ? 1.3 : lvl === 2 ? 1.55 : 1.85;
+    const ang = Math.sin(tVal * speedMult) * 0.85;
+    const bx = ax + Math.sin(ang) * len;
+    const by = ay + Math.cos(ang) * len;
+    const vx = 3.85 + Math.max(0, Math.cos(ang)) * 1.45 + wind * 0.08;
+    const vy = -(3.85 + Math.max(0, Math.sin(ang)) * 1.9);
+    return { ax, ay, len, ang, bx, by, vx, vy };
+  }
+
   function setupSwingLevel(lvl: 1 | 2 | 3) {
     const gs = gameStateRef.current;
     gs.swMode = 'swing';
-    gs.t = Math.random() * 2;
-    const maxW = lvl === 1 ? 1 : lvl === 2 ? 2 : 3;
-    gs.swWind = Math.round((Math.random() * 2 - 1) * maxW);
-    gs.swPlatX = 490;
+    gs.t = 0.2;
+    const maxW = lvl === 1 ? 0 : lvl === 2 ? 1 : 2;
+    gs.swWind = maxW === 0 ? 0 : Math.round((Math.random() * 2 - 1) * maxW);
+    gs.swPlatX = 435;
     gs.swPlatDir = 1;
     gs.swCollected = 0;
+    gs.swStatusMsg = '';
+    // Placed squarely along reachable parabolic flight arc
     gs.swStars =
       lvl === 1
         ? [
-            { x: 315, y: 120, got: false },
-            { x: 420, y: 150, got: false }
+            { x: 280, y: 112, got: false },
+            { x: 375, y: 122, got: false }
           ]
         : lvl === 2
         ? [
-            { x: 300, y: 95, got: false },
-            { x: 390, y: 130, got: false },
-            { x: 470, y: 165, got: false }
+            { x: 270, y: 108, got: false },
+            { x: 355, y: 108, got: false },
+            { x: 440, y: 148, got: false }
           ]
         : [
-            { x: 290, y: 82, got: false },
-            { x: 380, y: 105, got: false },
-            { x: 465, y: 145, got: false }
+            { x: 265, y: 104, got: false },
+            { x: 350, y: 100, got: false },
+            { x: 435, y: 140, got: false }
           ];
-    setWindVal(gs.swWind);
   }
 
   function startBalanceLevel(lvl: 1 | 2 | 3) {
     const gs = gameStateRef.current;
-    gs.balAngle = (Math.random() - 0.5) * 0.16;
+    gs.balAngle = 0;
     gs.balVel = 0;
     gs.balBearX = 0;
     gs.balTimer = 0;
     gs.balStars = 0;
-    gs.balItems = [];
-    gs.balWind = (Math.random() - 0.5) * 0.002 * lvl;
+    gs.balSpawnTick = 20;
+    gs.balResultMsg = '';
+    gs.balItems = [{ x: 350, y: 36, vy: 1.55, kind: 'star' }];
     gs.balActive = true;
+    playTone(580, 0.1);
+  }
+
+  function buildFairRaceWave(startX: number, lvl: 1 | 2 | 3) {
+    const items: { x: number; lane: number; kind: 'pillow' | 'star' | 'apple' }[] = [];
+    const safeLane = Math.floor(Math.random() * 3);
+    const otherLanes = [0, 1, 2].filter((l) => l !== safeLane);
+    // Guarantee safe lane always open (and give a star on it often)
+    items.push({ x: startX, lane: safeLane, kind: Math.random() < 0.72 ? 'star' : 'apple' });
+    items.push({ x: startX + 20, lane: otherLanes[0], kind: 'pillow' });
+    if (lvl >= 2 && Math.random() < 0.55) {
+      items.push({ x: startX + 35, lane: otherLanes[1], kind: 'pillow' });
+    }
+    return items;
   }
 
   function startRaceLevel(lvl: 1 | 2 | 3) {
     const gs = gameStateRef.current;
     gs.raceDist = 0;
     gs.raceLane = 1;
+    gs.raceDrawY = 185;
     gs.raceStars = 0;
-    gs.raceLives = 2;
+    gs.raceLives = lvl === 3 ? 2 : 3;
     gs.raceInvuln = 0;
-    gs.raceObs = [
-      { x: 380, lane: 0, kind: 'pillow' },
-      { x: 480, lane: 1, kind: 'star' },
-      { x: 560, lane: 2, kind: 'pillow' },
-      { x: 680, lane: 0, kind: 'pillow' },
-      { x: 760, lane: 2, kind: 'star' }
-    ];
-    if (lvl >= 2) gs.raceObs.push({ x: 860, lane: 1, kind: 'pillow' });
+    gs.raceResultMsg = '';
+    const obs: { x: number; lane: number; kind: 'pillow' | 'star' | 'apple' }[] = [];
+    const gap = lvl === 1 ? 215 : lvl === 2 ? 185 : 160;
+    for (let i = 0; i < 4; i++) {
+      obs.push(...buildFairRaceWave(420 + i * gap, lvl));
+    }
+    gs.raceObs = obs;
     gs.raceActive = true;
+    playTone(580, 0.1);
   }
 
   function releaseSwing() {
     const gs = gameStateRef.current;
     if (gs.swMode !== 'swing') return;
-    const ax = 135;
-    const ay = 38;
-    const len = 148;
-    const speedMult = miniLevel === 1 ? 1.75 : miniLevel === 2 ? 2.15 : 2.55;
-    const ang = Math.sin(gs.t * speedMult) * 0.88;
-    const spd = Math.cos(gs.t * speedMult) * 0.88 * speedMult;
-    gs.swX = ax + Math.sin(ang) * len;
-    gs.swY = ay + Math.cos(ang) * len;
-    gs.swVx = Math.cos(ang) * spd * len * 0.024;
-    gs.swVy = -Math.sin(ang) * spd * len * 0.024;
+    const sw = computeSwingState(gs.t, miniLevel, gs.swWind);
+    gs.swX = sw.bx;
+    gs.swY = sw.by;
+    gs.swVx = sw.vx;
+    gs.swVy = sw.vy;
     gs.swMode = 'fly';
+    gs.swStatusMsg = '';
     playTone(440, 0.1);
   }
 
   function handleWinMiniGame(modeName: string) {
     playTone(784, 0.28);
     const gs = gameStateRef.current;
-    for (let i = 0; i < 24; i++) {
+    for (let i = 0; i < 28; i++) {
       gs.particles.push({
         x: 350,
         y: 160,
-        vx: (Math.random() - 0.5) * 8,
-        vy: (Math.random() - 0.7) * 8,
-        life: 40,
+        vx: (Math.random() - 0.5) * 9,
+        vy: (Math.random() - 0.7) * 9,
+        life: 44,
         color: ['#F2B84B', '#C96A44', '#647646', '#4B8FB8'][i % 4]
       });
     }
@@ -420,14 +460,15 @@ function KenboHeroContent() {
     });
   }
 
-  // Reset mini-game setup on mode/level change
   useEffect(() => {
     setupSwingLevel(miniLevel);
     gameStateRef.current.balActive = false;
     gameStateRef.current.raceActive = false;
+    gameStateRef.current.balResultMsg = '';
+    gameStateRef.current.raceResultMsg = '';
   }, [miniGameMode, miniLevel]);
 
-  // Keyboard controls for Mini-games on PC / TV
+  // Smooth keyboard & hold-to-steer controls
   useEffect(() => {
     if (activeZone !== 'minigames') return;
     function onKeyDown(e: KeyboardEvent) {
@@ -438,8 +479,8 @@ function KenboHeroContent() {
       if (miniGameMode === 'swing' && e.key === ' ') {
         releaseSwing();
       } else if (miniGameMode === 'balance') {
-        if (e.key === 'ArrowLeft') gs.balVel -= 0.014;
-        if (e.key === 'ArrowRight') gs.balVel += 0.014;
+        if (e.key === 'ArrowLeft') keySteerRef.current.left = true;
+        if (e.key === 'ArrowRight') keySteerRef.current.right = true;
       } else if (miniGameMode === 'race') {
         if (e.key === 'ArrowUp') {
           gs.raceLane = Math.max(0, gs.raceLane - 1);
@@ -451,11 +492,19 @@ function KenboHeroContent() {
         }
       }
     }
+    function onKeyUp(e: KeyboardEvent) {
+      if (e.key === 'ArrowLeft') keySteerRef.current.left = false;
+      if (e.key === 'ArrowRight') keySteerRef.current.right = false;
+    }
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+    };
   }, [activeZone, miniGameMode, miniLevel]);
 
-  // Canvas 60fps loop for 3 Upgraded Mini-Games
+  // 60fps Arena Loop with Cute Full-Body Bear & Calibrated Kid-Friendly Physics
   useEffect(() => {
     if (activeZone !== 'minigames') return;
     let rafId: number;
@@ -471,18 +520,18 @@ function KenboHeroContent() {
           const H = canvas.height;
           c.clearRect(0, 0, W, H);
 
-          // Sky backdrop + moving clouds
           const sky = c.createLinearGradient(0, 0, 0, H);
           sky.addColorStop(0, '#E9F5FC');
           sky.addColorStop(1, '#FFF8E7');
           c.fillStyle = sky;
           c.fillRect(0, 0, W, H);
 
-          c.fillStyle = 'rgba(255,255,255,0.85)';
-          const cx1 = ((gs.t * 18) % (W + 120)) - 60;
-          const cx2 = (((gs.t * 11) + 320) % (W + 120)) - 60;
+          // Soft fluffy clouds
+          c.fillStyle = 'rgba(255,255,255,0.88)';
+          const cx1 = ((gs.t * 16) % (W + 120)) - 60;
+          const cx2 = (((gs.t * 10) + 320) % (W + 120)) - 60;
           [cx1, cx2].forEach((cx, i) => {
-            const cy = i === 0 ? 52 : 84;
+            const cy = i === 0 ? 54 : 84;
             c.beginPath();
             c.arc(cx, cy, 18, 0, Math.PI * 2);
             c.arc(cx + 18, cy - 6, 22, 0, Math.PI * 2);
@@ -490,207 +539,354 @@ function KenboHeroContent() {
             c.fill();
           });
 
-          const skinEmo = (BEAR_SKINS[bearSkin] || BEAR_SKINS.cacao).emo;
+          const blink = Math.sin(gs.t * 1.4) > 0.96;
+          const cape = gameStarsRef.current >= 30;
 
           if (miniGameMode === 'swing') {
-            const ax = 135;
-            const ay = 38;
-            const len = 148;
-            const platW = miniLevel === 1 ? 114 : miniLevel === 2 ? 90 : 72;
-            const platY = 278;
+            const platW = miniLevel === 1 ? 148 : miniLevel === 2 ? 122 : 102;
+            const platY = 274;
             const needStars = miniLevel === 3 ? 2 : 1;
 
-            // Moving platform on Level 2 & 3
             if (miniLevel >= 2) {
-              const spd = miniLevel === 2 ? 1.15 : 1.95;
+              const spd = miniLevel === 2 ? 0.95 : 1.45;
               gs.swPlatX += gs.swPlatDir * spd;
-              if (gs.swPlatX < 380) {
-                gs.swPlatX = 380;
+              if (gs.swPlatX < 395) {
+                gs.swPlatX = 395;
                 gs.swPlatDir = 1;
-              } else if (gs.swPlatX > W - platW - 24) {
-                gs.swPlatX = W - platW - 24;
+              } else if (gs.swPlatX > W - platW - 28) {
+                gs.swPlatX = W - platW - 28;
                 gs.swPlatDir = -1;
               }
             }
 
-            // Grass & wood stand
-            c.fillStyle = '#8A9B6A';
-            c.fillRect(0, 296, W, 44);
-            c.fillStyle = '#8F6537';
-            c.fillRect(20, 28, 150, 12);
-            c.fillRect(30, 38, 12, 260);
-
-            // Target Platform
-            c.fillStyle = '#647646';
-            c.fillRect(gs.swPlatX, platY, platW, 18);
-            c.fillStyle = '#FFF';
-            c.font = '800 12px Nunito, sans-serif';
-            c.textAlign = 'center';
-            c.fillText('BỤC ĐÍCH', gs.swPlatX + platW / 2, platY + 13);
-
-            // Floating Stars to collect mid-air
-            gs.swStars.forEach((st) => {
-              if (!st.got) {
-                c.font = '26px serif';
-                c.fillText('⭐', st.x, st.y + Math.sin(gs.t * 4 + st.x) * 4);
-              }
-            });
-
-            let bx = 0;
-            let by = 0;
-            const speedMult = miniLevel === 1 ? 1.75 : miniLevel === 2 ? 2.15 : 2.55;
-            if (gs.swMode === 'swing') {
-              const ang = Math.sin(gs.t * speedMult) * 0.88;
-              bx = ax + Math.sin(ang) * len;
-              by = ay + Math.cos(ang) * len;
-              c.strokeStyle = '#8F6537';
-              c.lineWidth = 4;
-              c.beginPath();
-              c.moveTo(ax, ay);
-              c.lineTo(bx, by);
-              c.stroke();
-            } else {
-              if (gs.swMode === 'fly') {
-                gs.swVy += 0.3;
-                gs.swVx += gs.swWind * 0.015;
-                gs.swX += gs.swVx;
-                gs.swY += gs.swVy;
-
-                // Collect mid-air stars
-                gs.swStars.forEach((st) => {
-                  if (!st.got && Math.hypot(gs.swX - st.x, gs.swY - st.y) < 30) {
-                    st.got = true;
-                    gs.swCollected += 1;
-                    playTone(920, 0.12);
-                    for (let i = 0; i < 8; i++) {
-                      gs.particles.push({ x: st.x, y: st.y, vx: (Math.random() - 0.5) * 5, vy: (Math.random() - 0.5) * 5, life: 22, color: '#F2B84B' });
-                    }
-                  }
-                });
-
-                if (gs.swVy > 0 && gs.swY >= platY - 12 && gs.swX >= gs.swPlatX && gs.swX <= gs.swPlatX + platW) {
-                  if (gs.swCollected >= needStars) {
-                    gs.swMode = 'land';
-                    handleWinMiniGame('Đu dây hái sao');
-                    setTimeout(() => setupSwingLevel(miniLevel), 1400);
-                  } else {
-                    gs.swMode = 'miss';
-                    playTone(220, 0.2);
-                    setTimeout(() => setupSwingLevel(miniLevel), 1200);
-                  }
-                } else if (gs.swY > H - 20 || gs.swX > W + 25 || gs.swX < -25) {
-                  gs.swMode = 'miss';
-                  playTone(200, 0.2);
-                  setTimeout(() => setupSwingLevel(miniLevel), 1100);
-                }
-              }
-              bx = gs.swX;
-              by = gs.swY;
-            }
-
-            c.font = '34px serif';
-            c.textAlign = 'center';
-            c.fillText(skinEmo, bx, by + 10);
-
-            // HUD
-            c.fillStyle = '#43301D';
-            c.font = '800 14px Nunito, sans-serif';
-            c.textAlign = 'left';
-            c.fillText(`Cấp ${miniLevel} · ⭐ Hái được: ${gs.swCollected}/${needStars} · Gió: ${gs.swWind > 0 ? `+${gs.swWind} →` : gs.swWind < 0 ? `← ${gs.swWind}` : '0'}`, 18, 22);
-
-            if (gs.swMode === 'miss') {
-              c.fillStyle = '#8A3B1E';
-              c.font = '800 16px Nunito, sans-serif';
-              c.textAlign = 'center';
-              c.fillText(`Cần ăn đủ ${needStars} ⭐ trên không và đáp trúng bục!`, W / 2, 54);
-            }
-          } else if (miniGameMode === 'balance') {
-            const targetSec = miniLevel === 1 ? 10 : miniLevel === 2 ? 14 : 18;
-            const needStars = miniLevel === 1 ? 2 : miniLevel === 2 ? 3 : 4;
-
+            // Grass & wooden swing tower
             c.fillStyle = '#8A9B6A';
             c.fillRect(0, 296, W, 44);
             c.fillStyle = '#8F6537';
             c.beginPath();
-            c.moveTo(W / 2 - 30, 296);
-            c.lineTo(W / 2 + 30, 296);
-            c.lineTo(W / 2, 232);
-            c.closePath();
+            c.roundRect(18, 26, 152, 13, 6);
+            c.fill();
+            c.fillRect(30, 36, 14, 262);
+
+            // Cushioned landing mat
+            c.fillStyle = '#647646';
+            c.strokeStyle = '#3E4C28';
+            c.lineWidth = 2.5;
+            c.beginPath();
+            c.roundRect(gs.swPlatX, platY, platW, 24, 10);
+            c.fill();
+            c.stroke();
+            c.fillStyle = '#FFF8E7';
+            c.font = '800 13px Nunito, sans-serif';
+            c.textAlign = 'center';
+            c.fillText('🎯 BỤC ĐÁP ÊM', gs.swPlatX + platW / 2, platY + 16);
+
+            // Floating Stars
+            gs.swStars.forEach((st) => {
+              if (!st.got) {
+                drawCuteStar(c, st.x, st.y + Math.sin(gs.t * 4 + st.x) * 4, 15, gs.t * 1.4, true);
+              }
+            });
+
+            const sw = computeSwingState(gs.t, miniLevel, gs.swWind);
+            let bx = 0;
+            let by = 0;
+            let bearPose: any = { leftArm: -2.8, rightArm: 2.8, mood: 'excited', blink, hasCape: cape };
+            let inPerfectWindow = false;
+
+            if (gs.swMode === 'swing') {
+              bx = sw.bx;
+              by = sw.by;
+              // Draw wooden rope & handle bar
+              c.strokeStyle = '#8F6537';
+              c.lineWidth = 4.5;
+              c.beginPath();
+              c.moveTo(sw.ax, sw.ay);
+              c.lineTo(bx, by);
+              c.stroke();
+              c.strokeStyle = '#D95D39';
+              c.lineWidth = 5;
+              c.beginPath();
+              c.moveTo(bx - 12, by);
+              c.lineTo(bx + 12, by);
+              c.stroke();
+
+              // Predict trajectory dots using exact physics so kids can aim easily!
+              let px = sw.bx;
+              let py = sw.by;
+              let pvx = sw.vx;
+              let pvy = sw.vy;
+              let hitMat = false;
+              const maxDots = miniLevel === 1 ? 66 : miniLevel === 2 ? 42 : 26;
+              for (let step = 1; step <= 70; step++) {
+                pvy += 0.22;
+                pvx += gs.swWind * 0.006;
+                px += pvx;
+                py += pvy;
+                if (py >= platY - 8 && px >= gs.swPlatX && px <= gs.swPlatX + platW) {
+                  hitMat = true;
+                  break;
+                }
+                if (step <= maxDots && step % 4 === 0 && py < 292) {
+                  c.fillStyle = 'rgba(217, 93, 57, 0.55)';
+                  c.beginPath();
+                  c.arc(px, py, 3.2, 0, Math.PI * 2);
+                  c.fill();
+                }
+              }
+              inPerfectWindow = hitMat;
+
+              bearPose = {
+                leftArm: -2.75,
+                rightArm: 2.75,
+                leftLeg: 0.25 + Math.sin(gs.t * 3) * 0.2,
+                rightLeg: -0.15 + Math.sin(gs.t * 3) * 0.2,
+                bodyTilt: -sw.ang * 0.5,
+                mood: hitMat ? 'excited' : 'happy',
+                blink,
+                hasCape: cape,
+                scarfWave: 0.5
+              };
+              // Draw bear holding bar (center slightly below hand grip)
+              drawCuteBear(c, bx, by + 34, 0.66, bearSkin, bearPose);
+            } else {
+              if (gs.swMode === 'fly') {
+                gs.swVy += 0.22;
+                gs.swVx += gs.swWind * 0.006;
+                gs.swX += gs.swVx;
+                gs.swY += gs.swVy;
+
+                gs.swStars.forEach((st) => {
+                  if (!st.got && Math.hypot(gs.swX - st.x, gs.swY - st.y) < 42) {
+                    st.got = true;
+                    gs.swCollected += 1;
+                    playTone(920, 0.12);
+                    for (let i = 0; i < 10; i++) {
+                      gs.particles.push({
+                        x: st.x,
+                        y: st.y,
+                        vx: (Math.random() - 0.5) * 5,
+                        vy: (Math.random() - 0.5) * 5,
+                        life: 24,
+                        color: '#F2B84B'
+                      });
+                    }
+                  }
+                });
+
+                // Generous landing check onto cushion mat (top + feet tolerance)
+                if (gs.swVy > 0 && gs.swY + 18 >= platY && gs.swY <= platY + 28 && gs.swX >= gs.swPlatX - 10 && gs.swX <= gs.swPlatX + platW + 10) {
+                  gs.swY = platY - 22;
+                  if (gs.swCollected >= needStars) {
+                    gs.swMode = 'land';
+                    gs.swStatusMsg = '🎉 Tuyệt vời! Gấu đáp êm & hái đủ sao!';
+                    handleWinMiniGame('Đu dây hái sao');
+                    setTimeout(() => setupSwingLevel(miniLevel), 1500);
+                  } else {
+                    gs.swMode = 'miss';
+                    gs.swStatusMsg = `Đã đáp bục nhưng cần hái đủ ${needStars} ⭐ trên đường bay!`;
+                    playTone(230, 0.2);
+                    setTimeout(() => setupSwingLevel(miniLevel), 1400);
+                  }
+                } else if (gs.swY > 294 || gs.swX > W + 24 || gs.swX < -24) {
+                  gs.swMode = 'miss';
+                  gs.swStatusMsg = 'Ối! Chưa trúng bục rồi, canh vạch chấm tròn rồi thả lại nhé!';
+                  playTone(200, 0.2);
+                  setTimeout(() => setupSwingLevel(miniLevel), 1300);
+                }
+              }
+
+              bx = gs.swX;
+              by = gs.swY;
+              drawCuteBear(c, bx, by, 0.68, bearSkin, {
+                leftArm: -2.2,
+                rightArm: 2.2,
+                leftLeg: gs.swMode === 'land' ? -0.15 : 0.35,
+                rightLeg: gs.swMode === 'land' ? 0.15 : -0.25,
+                bodyTilt: gs.swMode === 'fly' ? 0.28 : 0,
+                mood: gs.swMode === 'miss' ? 'oops' : 'excited',
+                blink,
+                hasCape: true,
+                scarfWave: 0.9
+              });
+            }
+
+            // Top HUD
+            c.fillStyle = '#43301D';
+            c.font = '800 14px Nunito, sans-serif';
+            c.textAlign = 'left';
+            c.fillText(
+              `Cấp ${miniLevel} · ⭐ Hái được: ${gs.swCollected}/${needStars} · Gió: ${gs.swWind > 0 ? `+${gs.swWind} →` : gs.swWind < 0 ? `← ${gs.swWind}` : 'Êm'}`,
+              18,
+              24
+            );
+
+            if (inPerfectWindow && gs.swMode === 'swing') {
+              c.fillStyle = '#647646';
+              c.beginPath();
+              c.roundRect(W / 2 - 78, 36, 156, 30, 15);
+              c.fill();
+              c.fillStyle = '#FFFFFF';
+              c.font = '900 14px Nunito, sans-serif';
+              c.textAlign = 'center';
+              c.fillText('✨ THẢ NGAY! ✓', W / 2, 56);
+            } else if (gs.swStatusMsg) {
+              c.fillStyle = gs.swMode === 'land' ? '#44542A' : '#8A3B1E';
+              c.font = '800 15px Nunito, sans-serif';
+              c.textAlign = 'center';
+              c.fillText(gs.swStatusMsg, W / 2, 56);
+            }
+          } else if (miniGameMode === 'balance') {
+            const targetSec = miniLevel === 1 ? 12 : miniLevel === 2 ? 15 : 18;
+            const needStars = miniLevel === 1 ? 2 : miniLevel === 2 ? 3 : 4;
+            const pivotX = W / 2;
+            const pivotY = 250;
+
+            // Grass & soft play mat under Montessori wooden balance board
+            c.fillStyle = '#8A9B6A';
+            c.fillRect(0, 296, W, 44);
+            c.fillStyle = '#CFE0B0';
+            c.beginPath();
+            c.roundRect(W / 2 - 190, 284, 380, 14, 7);
             c.fill();
 
+            // Rounded Montessori wooden rocker base (not a sharp unstable triangle!)
+            c.fillStyle = '#8F6537';
+            c.strokeStyle = '#43301D';
+            c.lineWidth = 2.5;
+            c.beginPath();
+            c.arc(pivotX, 250, 36, 0, Math.PI);
+            c.closePath();
+            c.fill();
+            c.stroke();
+
+            // Top semi-circular Balance Safety Gauge
+            c.save();
+            c.translate(pivotX, 62);
+            c.strokeStyle = '#E7D6B5';
+            c.lineWidth = 9;
+            c.beginPath();
+            c.arc(0, 0, 36, Math.PI, 0);
+            c.stroke();
+            c.strokeStyle = Math.abs(gs.balAngle) < 0.38 ? '#647646' : Math.abs(gs.balAngle) < 0.56 ? '#E69F35' : '#C96A44';
+            c.lineWidth = 9;
+            c.beginPath();
+            c.arc(0, 0, 36, Math.PI + 0.5, -0.5);
+            c.stroke();
+            const needleAng = -Math.PI / 2 + gs.balAngle * 1.4;
+            c.strokeStyle = '#43301D';
+            c.lineWidth = 3;
+            c.beginPath();
+            c.moveTo(0, 0);
+            c.lineTo(Math.cos(needleAng) * 32, Math.sin(needleAng) * 32);
+            c.stroke();
+            c.restore();
+
             if (gs.balActive) {
-              // Dynamic wind gust + tilt physics
-              if (Math.random() < 0.015 * miniLevel) {
-                gs.balWind = (Math.random() - 0.5) * 0.0028 * miniLevel;
-              }
-              gs.balVel += gs.balWind + gs.balAngle * 0.0014 * miniLevel;
+              const steerDir =
+                balSteerRef.current !== 0
+                  ? balSteerRef.current
+                  : (keySteerRef.current.right ? 1 : 0) - (keySteerRef.current.left ? 1 : 0);
+
+              // Kid-friendly damped physics with gentle predictable breeze
+              const windBreeze = Math.sin(gs.t * (0.9 + miniLevel * 0.3)) * (0.00075 * miniLevel);
+              const springStabilize = -gs.balAngle * (miniLevel === 1 ? 0.0022 : 0.0012);
+              const steerForce = steerDir * 0.0038;
+
+              gs.balVel = (gs.balVel + windBreeze + springStabilize + steerForce) * 0.89;
               gs.balAngle += gs.balVel;
-              gs.balBearX = Math.max(-0.85, Math.min(0.85, gs.balBearX + gs.balAngle * 0.045));
+              gs.balBearX = Math.max(-0.82, Math.min(0.82, gs.balBearX + steerDir * 0.022 + gs.balAngle * 0.012));
               gs.balTimer += 0.016;
 
-              // Spawn stars and wooden weights
-              if (Math.random() < 0.022 + miniLevel * 0.006) {
-                const isWeight = Math.random() < (miniLevel === 1 ? 0.25 : miniLevel === 2 ? 0.35 : 0.45);
+              gs.balSpawnTick += 1;
+              const spawnInterval = miniLevel === 1 ? 56 : miniLevel === 2 ? 48 : 40;
+              if (gs.balSpawnTick >= spawnInterval) {
+                gs.balSpawnTick = 0;
+                const isWeight = miniLevel >= 2 && Math.random() < (miniLevel === 2 ? 0.25 : 0.34);
                 gs.balItems.push({
-                  x: W / 2 + (Math.random() - 0.5) * 260,
-                  y: 16,
-                  vy: 1.8 + miniLevel * 0.5,
+                  x: pivotX + (Math.random() - 0.5) * 240,
+                  y: 24,
+                  vy: 1.5 + miniLevel * 0.35,
                   kind: isWeight ? 'weight' : 'star'
                 });
               }
 
-              const bearWorldX = W / 2 + Math.cos(gs.balAngle) * (gs.balBearX * 145);
-              const bearWorldY = 232 + Math.sin(gs.balAngle) * (gs.balBearX * 145) - 22;
+              const bearWorldX = pivotX + Math.cos(gs.balAngle) * (gs.balBearX * 135);
+              const bearWorldY = pivotY + Math.sin(gs.balAngle) * (gs.balBearX * 135) - 24;
 
               gs.balItems = gs.balItems.filter((it) => {
                 it.y += it.vy;
-                if (Math.hypot(it.x - bearWorldX, it.y - bearWorldY) < 32) {
+                if (Math.hypot(it.x - bearWorldX, it.y - bearWorldY) < 40) {
                   if (it.kind === 'star') {
                     gs.balStars += 1;
                     playTone(880, 0.1);
-                    for (let i = 0; i < 6; i++) {
-                      gs.particles.push({ x: it.x, y: it.y, vx: (Math.random() - 0.5) * 4, vy: (Math.random() - 0.5) * 4, life: 18, color: '#F2B84B' });
+                    for (let i = 0; i < 8; i++) {
+                      gs.particles.push({
+                        x: it.x,
+                        y: it.y,
+                        vx: (Math.random() - 0.5) * 4,
+                        vy: (Math.random() - 0.5) * 4,
+                        life: 20,
+                        color: '#F2B84B'
+                      });
                     }
                   } else {
-                    gs.balVel += (it.x > bearWorldX ? -1 : 1) * 0.025;
-                    playTone(180, 0.15, 'sawtooth');
+                    gs.balVel += (it.x > bearWorldX ? -1 : 1) * 0.012;
+                    playTone(210, 0.14, 'triangle');
                   }
                   return false;
                 }
-                return it.y < 305;
+                return it.y < 292;
               });
 
-              if (Math.abs(gs.balAngle) > 0.68) {
+              if (Math.abs(gs.balAngle) > 0.72) {
                 gs.balActive = false;
+                gs.balResultMsg = 'Ối! Ván nghiêng quá rồi — bấm Bắt đầu để giữ thăng bằng lại nhé!';
                 playTone(190, 0.25);
-                toast('Gấu nghiêng quá rồi! Giữ thăng bằng lại nhé!');
               } else if (gs.balTimer >= targetSec) {
                 gs.balActive = false;
                 if (gs.balStars >= needStars) {
+                  gs.balResultMsg = `🎉 Thăng bằng đỉnh cao! Hứng đủ ${gs.balStars} ⭐!`;
                   handleWinMiniGame('Giữ thăng bằng');
                 } else {
                   playTone(260, 0.2);
-                  toast(`Hết giờ nhưng mới hứng ${gs.balStars}/${needStars} ⭐ — thử lại để thắng nhé!`);
+                  gs.balResultMsg = `Hết giờ (${gs.balStars}/${needStars} ⭐) — giữ thêm 1 chút sao nữa là thắng!`;
                 }
               }
             }
 
-            // Draw falling items
-            c.font = '26px serif';
-            c.textAlign = 'center';
+            // Falling stars & wooden blocks
             gs.balItems.forEach((it) => {
-              c.fillText(it.kind === 'star' ? '⭐' : '🪵', it.x, it.y);
+              if (it.kind === 'star') {
+                drawCuteStar(c, it.x, it.y, 14, gs.t * 2, true);
+              } else {
+                drawCutePillow(c, it.x, it.y, 34, 22);
+              }
             });
 
-            // Draw plank + bear
+            // Wooden plank + Full-body cute bear balancing with outstretched arms!
             c.save();
-            c.translate(W / 2, 232);
+            c.translate(pivotX, pivotY);
             c.rotate(gs.balAngle);
             c.fillStyle = '#C08A5A';
-            c.fillRect(-165, -9, 330, 18);
-            c.font = '38px serif';
-            c.textAlign = 'center';
-            c.fillText(skinEmo, gs.balBearX * 145, -16);
+            c.strokeStyle = '#43301D';
+            c.lineWidth = 2.4;
+            c.beginPath();
+            c.roundRect(-165, -9, 330, 18, 9);
+            c.fill();
+            c.stroke();
+
+            drawCuteBear(c, gs.balBearX * 135, -36, 0.68, bearSkin, {
+              leftArm: -1.65 + gs.balAngle * 1.1,
+              rightArm: 1.65 + gs.balAngle * 1.1,
+              leftLeg: -0.15,
+              rightLeg: 0.15,
+              bodyTilt: -gs.balAngle * 0.45,
+              mood: Math.abs(gs.balAngle) > 0.5 ? 'oops' : 'focus',
+              blink,
+              hasCape: cape,
+              scarfWave: Math.abs(gs.balAngle) * 1.2
+            });
             c.restore();
 
             c.fillStyle = '#43301D';
@@ -698,16 +894,24 @@ function KenboHeroContent() {
             c.textAlign = 'left';
             c.fillText(
               gs.balActive
-                ? `Cấp ${miniLevel} · ⏱ ${gs.balTimer.toFixed(1)}/${targetSec}s · ⭐ Hứng: ${gs.balStars}/${needStars} (Né 🪵!)`
-                : `Cấp ${miniLevel} · Bấm "Bắt đầu thăng bằng" · Dùng ⬅️ / ➡️ giữ ván & hứng ${needStars} ⭐`,
+                ? `Cấp ${miniLevel} · ⏱ ${gs.balTimer.toFixed(1)}/${targetSec}s · ⭐ Hứng: ${gs.balStars}/${needStars}`
+                : `Cấp ${miniLevel} · Bấm "Bắt đầu" · Giữ ⬅️ / ➡️ (hoặc chạm trái/phải khung) để hứng ${needStars} ⭐`,
               18,
               24
             );
+
+            if (!gs.balActive && gs.balResultMsg) {
+              c.fillStyle = gs.balResultMsg.includes('🎉') ? '#44542A' : '#8A3B1E';
+              c.font = '800 14px Nunito, sans-serif';
+              c.textAlign = 'center';
+              c.fillText(gs.balResultMsg, W / 2, 118);
+            }
           } else {
-            // Game 3: Race 3 lanes, multi-obstacle, stars, apples, 2 hearts
+            // Game 3: Fair 3-lane Fox Bike Race
             const laneY = [110, 185, 260];
-            const maxDist = miniLevel === 1 ? 1200 : miniLevel === 2 ? 1800 : 2400;
-            const needStars = miniLevel === 1 ? 3 : miniLevel === 2 ? 5 : 7;
+            const maxDist = miniLevel === 1 ? 1100 : miniLevel === 2 ? 1550 : 2000;
+            const needStars = miniLevel === 1 ? 3 : miniLevel === 2 ? 4 : 6;
+            const gap = miniLevel === 1 ? 215 : miniLevel === 2 ? 185 : 160;
 
             c.fillStyle = '#F7DFB9';
             c.fillRect(0, 72, W, 230);
@@ -721,64 +925,94 @@ function KenboHeroContent() {
               c.stroke();
             });
             c.setLineDash([]);
+            // Checkered finish bar
             c.fillStyle = '#647646';
             c.fillRect(W - 30, 72, 16, 230);
 
+            // Smooth lane transition
+            gs.raceDrawY += (laneY[gs.raceLane] - gs.raceDrawY) * 0.28;
+
             if (gs.raceActive) {
-              const baseSpd = 3.2 + miniLevel * 0.9 + (gs.raceDist / maxDist) * 1.6;
-              gs.raceDist += baseSpd * 0.9;
+              const baseSpd = 2.6 + miniLevel * 0.65 + (gs.raceDist / maxDist) * 1.1;
+              gs.raceDist += baseSpd * 0.85;
               if (gs.raceInvuln > 0) gs.raceInvuln -= 1;
 
+              let maxObsX = 0;
+              gs.raceObs.forEach((ob) => {
+                maxObsX = Math.max(maxObsX, ob.x);
+              });
+
+              const survivors: typeof gs.raceObs = [];
               gs.raceObs.forEach((ob) => {
                 ob.x -= baseSpd;
-                if (ob.x < -30) {
-                  ob.x = W + 40 + Math.random() * 190;
-                  ob.lane = Math.floor(Math.random() * 3);
-                  const roll = Math.random();
-                  ob.kind = roll < 0.34 ? 'star' : roll < 0.42 ? 'apple' : 'pillow';
-                }
-                if (Math.abs(ob.x - 115) < 34 && ob.lane === gs.raceLane) {
+                if (Math.abs(ob.x - 118) < 34 && ob.lane === gs.raceLane) {
                   if (ob.kind === 'star') {
                     gs.raceStars += 1;
-                    ob.x = -50;
                     playTone(880, 0.1);
+                    for (let i = 0; i < 6; i++) {
+                      gs.particles.push({
+                        x: 118,
+                        y: gs.raceDrawY,
+                        vx: (Math.random() - 0.5) * 4,
+                        vy: (Math.random() - 0.5) * 4,
+                        life: 18,
+                        color: '#F2B84B'
+                      });
+                    }
+                    return;
                   } else if (ob.kind === 'apple') {
-                    gs.raceDist += 90;
-                    ob.x = -50;
+                    gs.raceDist += 80;
                     playTone(1040, 0.14);
+                    return;
                   } else if (gs.raceInvuln === 0) {
                     gs.raceLives -= 1;
-                    gs.raceInvuln = 45;
-                    ob.x = -50;
+                    gs.raceInvuln = 55;
                     playTone(170, 0.2, 'sawtooth');
                     if (gs.raceLives <= 0) {
                       gs.raceActive = false;
-                      toast('Hết tim rồi! Bé bấm Xuất phát để đua lại nhé!');
+                      gs.raceResultMsg = 'Hết tim rồi! Bấm "Xuất phát!" để đua lại nhé!';
                     }
+                    return;
                   }
                 }
+                if (ob.x > -35) survivors.push(ob);
               });
+
+              // Spawn next wave only when spacing guarantees clear safe lane
+              if (maxObsX < W - gap) {
+                survivors.push(...buildFairRaceWave(W + 40, miniLevel));
+              }
+              gs.raceObs = survivors;
 
               if (gs.raceDist >= maxDist) {
                 gs.raceActive = false;
                 if (gs.raceStars >= needStars) {
+                  gs.raceResultMsg = `🏁 Về đích rực rỡ với ${gs.raceStars} ⭐!`;
                   handleWinMiniGame('Đua xe né gối');
                 } else {
                   playTone(250, 0.2);
-                  toast(`Về đích nhưng mới ăn ${gs.raceStars}/${needStars} ⭐ — thử lại nhé!`);
+                  gs.raceResultMsg = `Về đích rồi nhưng mới ăn ${gs.raceStars}/${needStars} ⭐ — thử lại nhé!`;
                 }
               }
             }
 
-            c.font = '30px serif';
-            c.textAlign = 'center';
             gs.raceObs.forEach((ob) => {
-              const icon = ob.kind === 'star' ? '⭐' : ob.kind === 'apple' ? '🍎' : '🛋️';
-              c.fillText(icon, ob.x, laneY[ob.lane] + 10);
+              const oy = laneY[ob.lane];
+              if (ob.kind === 'star') drawCuteStar(c, ob.x, oy, 14, gs.t * 2.5, true);
+              else if (ob.kind === 'apple') drawCuteApple(c, ob.x, oy, 13);
+              else drawCutePillow(c, ob.x, oy, 42, 26);
             });
-            c.globalAlpha = gs.raceInvuln > 0 && Math.floor(gs.raceInvuln / 5) % 2 === 0 ? 0.4 : 1;
-            c.font = '34px serif';
-            c.fillText(`${skinEmo}🛞`, 115, laneY[gs.raceLane] + 12);
+
+            c.globalAlpha = gs.raceInvuln > 0 && Math.floor(gs.raceInvuln / 5) % 2 === 0 ? 0.45 : 1;
+            drawWoodenFoxBike(
+              c,
+              118,
+              gs.raceDrawY + 4,
+              gs.raceActive ? gs.t * 9 : 0,
+              bearSkin,
+              cape,
+              gs.raceInvuln > 0 ? 'oops' : 'excited'
+            );
             c.globalAlpha = 1;
 
             const pct = Math.min(100, Math.round((gs.raceDist / maxDist) * 100));
@@ -790,17 +1024,24 @@ function KenboHeroContent() {
               18,
               24
             );
+
+            if (!gs.raceActive && gs.raceResultMsg) {
+              c.fillStyle = gs.raceResultMsg.includes('🏁') ? '#44542A' : '#8A3B1E';
+              c.font = '800 15px Nunito, sans-serif';
+              c.textAlign = 'center';
+              c.fillText(gs.raceResultMsg, W / 2, 52);
+            }
           }
 
-          // Particles
+          // Confetti particles
           gs.particles = gs.particles.filter((pt) => {
             pt.x += pt.vx;
             pt.y += pt.vy;
             pt.life -= 1;
             c.fillStyle = pt.color;
-            c.globalAlpha = Math.max(0, pt.life / 40);
+            c.globalAlpha = Math.max(0, pt.life / 44);
             c.beginPath();
-            c.arc(pt.x, pt.y, 4, 0, Math.PI * 2);
+            c.arc(pt.x, pt.y, 4.5, 0, Math.PI * 2);
             c.fill();
             c.globalAlpha = 1;
             return pt.life > 0;
@@ -896,8 +1137,13 @@ function KenboHeroContent() {
     ctx.fillText(`Bé ${childNickname || 'Siêu Nhí'} · ${gameStars} ⭐ · Chuỗi ${streakCount} ngày`, 400, 175);
     ctx.fillText(`${skin.name} — Cấp ${bearLevel[1]}`, 400, 220);
 
-    ctx.font = '140px serif';
-    ctx.fillText(skin.emo, 400, 440);
+    // Draw full-body cute bear instead of emoji
+    drawCuteBear(ctx, 400, 415, 1.9, bearSkin, {
+      leftArm: -2.1,
+      rightArm: 2.1,
+      mood: 'excited',
+      hasCape: gameStars >= 30
+    });
 
     ctx.fillStyle = '#F2F7E3';
     ctx.fillRect(70, 510, 660, 160);
@@ -970,15 +1216,7 @@ function KenboHeroContent() {
       <section className={`game-shell ${tvMode ? 'tv-mode' : ''}`} aria-label="Game Kenbo Hero 2.0" style={{ marginTop: 10 }}>
         {/* HEADER STATUS BAR */}
         <div className="game-top">
-          <div
-            className="bear-face"
-            style={{
-              background: (BEAR_SKINS[bearSkin] || BEAR_SKINS.cacao).bg,
-              border: `2px solid ${(BEAR_SKINS[bearSkin] || BEAR_SKINS.cacao).color}`
-            }}
-          >
-            {bearLevel[0]}
-          </div>
+          <BearAvatar skin={bearSkin} hasCape={gameStars >= 30} size={82} mood={gameStars >= 6 ? 'excited' : 'happy'} />
           <div style={{ flex: 1, minWidth: 230 }}>
             <h1 style={{ fontSize: '1.45rem' }}>
               {(BEAR_SKINS[bearSkin] || BEAR_SKINS.cacao).name} — Cấp {bearLevel[1]}
@@ -1030,7 +1268,7 @@ function KenboHeroContent() {
           </button>
         </div>
 
-        {/* ZONE 1: ISLANDS & ANTI-SPAM WORKOUT */}
+        {/* ZONE 1: ISLANDS & FULL-BODY BEAR EXERCISE COACH */}
         {activeZone === 'islands' && (
           <div style={{ display: 'grid', gap: 16 }}>
             <div className="gpanel" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 16 }}>
@@ -1129,7 +1367,7 @@ function KenboHeroContent() {
                 </div>
               )}
 
-              {curMission && (
+              {curMission && gameCur !== null && (
                 <div className="mission" style={{ marginTop: 18 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                     <h4 style={{ margin: 0 }}>
@@ -1149,7 +1387,7 @@ function KenboHeroContent() {
                     </button>
                   </div>
 
-                  <p style={{ marginTop: 8 }}>
+                  <p style={{ marginTop: 8, textAlign: 'left' }}>
                     Nhiệm vụ thật: bé hãy <strong>{curMission.act}</strong> — đủ{' '}
                     <strong>
                       {missionTarget(curMission)} {curMission.unit}
@@ -1157,58 +1395,75 @@ function KenboHeroContent() {
                     .
                   </p>
 
-                  <div className="bigcount">
-                    {gameCount} / {missionTarget(curMission)}
-                  </div>
+                  {/* 2-COLUMN WORKOUT STAGE: FULL-BODY BEAR COACH LEFT + COUNTER RIGHT */}
+                  <div className="mission-coach-grid">
+                    <div>
+                      <BearExerciseDemo
+                        toyId={gameToy!}
+                        missionIdx={gameCur}
+                        missionName={curMission.name}
+                        skin={bearSkin}
+                        hasCape={gameStars >= 30}
+                        celebrateTick={celebrateTick}
+                      />
+                    </div>
 
-                  {isTimeMission ? (
-                    <div style={{ margin: '14px 0' }}>
-                      <button
-                        className="tapbtn"
-                        style={{ background: timerRunning ? 'var(--clay)' : 'var(--sage-d)', color: '#fff', width: 140, height: 140 }}
-                        disabled={gameCount >= missionTarget(curMission)}
-                        onClick={() => setTimerRunning(!timerRunning)}
-                      >
-                        {gameCount >= missionTarget(curMission)
-                          ? 'ĐỦ GIÂY ✓'
-                          : timerRunning
-                          ? 'ĐANG ĐẾM\n(Tạm dừng)'
-                          : 'BẮT ĐẦU\nĐẾM GIÂY'}
-                      </button>
-                      <small style={{ color: 'var(--ink2)', fontWeight: 700 }}>
-                        ⏱️ Đồng hồ chạy theo giây thực tế — không thể bấm nhảy số!
-                      </small>
-                    </div>
-                  ) : (
-                    <div style={{ margin: '12px 0' }}>
-                      <div className="rhythm-bar">
-                        <i style={{ width: `${rhythmPct}%` }} />
+                    <div className="mission-ctrl-col">
+                      <div className="bigcount">
+                        {gameCount} / {missionTarget(curMission)}
                       </div>
-                      <button
-                        className="tapbtn"
-                        disabled={rhythmPct < 100 || gameCount >= missionTarget(curMission)}
-                        style={{ opacity: rhythmPct < 100 ? 0.55 : 1 }}
-                        onClick={() => {
-                          const target = missionTarget(curMission);
-                          if (gameCount < target && rhythmPct >= 100) {
-                            const next = gameCount + 1;
-                            setGameCount(next);
-                            setRhythmPct(0);
-                            playTone(540 + next * 25, 0.1);
-                          }
-                        }}
-                      >
-                        {gameCount >= missionTarget(curMission)
-                          ? 'ĐỦ LƯỢT ✓'
-                          : rhythmPct < 100
-                          ? `CHỜ NHỊP\n${rhythmPct}%`
-                          : 'HOÀN THÀNH\n+1 LƯỢT'}
-                      </button>
-                      <small style={{ color: 'var(--ink2)', fontWeight: 700 }}>
-                        🥁 Nhịp tập 1.4 giây/lượt chống bấm liên thanh — làm xong 1 nhịp mới bấm tiếp!
-                      </small>
+
+                      {isTimeMission ? (
+                        <div style={{ margin: '8px 0', display: 'grid', justifyItems: 'center', gap: 6 }}>
+                          <button
+                            className="tapbtn"
+                            style={{ background: timerRunning ? 'var(--clay)' : 'var(--sage-d)', color: '#fff', width: 132, height: 132 }}
+                            disabled={gameCount >= missionTarget(curMission)}
+                            onClick={() => setTimerRunning(!timerRunning)}
+                          >
+                            {gameCount >= missionTarget(curMission)
+                              ? 'ĐỦ GIÂY ✓'
+                              : timerRunning
+                              ? 'ĐANG ĐẾM\n(Tạm dừng)'
+                              : 'BẮT ĐẦU\nĐẾM GIÂY'}
+                          </button>
+                          <small style={{ color: 'var(--ink2)', fontWeight: 700 }}>
+                            ⏱️ Đồng hồ chạy theo giây thực tế
+                          </small>
+                        </div>
+                      ) : (
+                        <div style={{ margin: '8px 0', width: '100%' }}>
+                          <div className="rhythm-bar">
+                            <i style={{ width: `${rhythmPct}%` }} />
+                          </div>
+                          <button
+                            className="tapbtn"
+                            disabled={rhythmPct < 100 || gameCount >= missionTarget(curMission)}
+                            style={{ opacity: rhythmPct < 100 ? 0.55 : 1 }}
+                            onClick={() => {
+                              const target = missionTarget(curMission);
+                              if (gameCount < target && rhythmPct >= 100) {
+                                const next = gameCount + 1;
+                                setGameCount(next);
+                                setRhythmPct(0);
+                                setCelebrateTick((c) => c + 1);
+                                playTone(540 + next * 25, 0.1);
+                              }
+                            }}
+                          >
+                            {gameCount >= missionTarget(curMission)
+                              ? 'ĐỦ LƯỢT ✓'
+                              : rhythmPct < 100
+                              ? `CHỜ NHỊP\n${rhythmPct}%`
+                              : 'HOÀN THÀNH\n+1 LƯỢT'}
+                          </button>
+                          <small style={{ color: 'var(--ink2)', fontWeight: 700 }}>
+                            🥁 Nhịp tập 1.4 giây/lượt chống bấm liên thanh
+                          </small>
+                        </div>
+                      )}
                     </div>
-                  )}
+                  </div>
 
                   <label
                     style={{
@@ -1216,7 +1471,7 @@ function KenboHeroContent() {
                       alignItems: 'center',
                       justifyContent: 'center',
                       gap: 8,
-                      margin: '12px 0 8px',
+                      margin: '14px 0 8px',
                       fontSize: '.86rem',
                       fontWeight: 800,
                       color: 'var(--ink2)',
@@ -1285,11 +1540,11 @@ function KenboHeroContent() {
           </div>
         )}
 
-        {/* ZONE 2: 3 MINI-GAMES × 3 DIFFICULTY LEVELS */}
+        {/* ZONE 2: 3 UPGRADED MINI-GAMES */}
         {activeZone === 'minigames' && (
           <div className="gpanel">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 10 }}>
-              <h4 style={{ margin: 0 }}>🕹️ Đấu trường 3 Mini-Game (Hỗ trợ Cảm ứng &amp; Phím Mũi tên / Space)</h4>
+              <h4 style={{ margin: 0 }}>🕹️ Đấu trường 3 Mini-Game (Chạm màn hình hoặc Phím mũi tên / Space)</h4>
               <span style={{ fontWeight: 800, color: 'var(--clay)' }}>
                 Số trận thắng: {swingWins} · Mỗi lần thắng tặng +1 ⭐ &amp; +1 🍎 Thức ăn
               </span>
@@ -1309,7 +1564,7 @@ function KenboHeroContent() {
 
             <div className="lvl-pills">
               {[
-                [1, '🌟 Cấp 1: Tập sự'],
+                [1, '🌟 Cấp 1: Dễ cho bé'],
                 [2, '🔥 Cấp 2: Khéo léo'],
                 [3, '👑 Cấp 3: Siêu anh hùng']
               ].map(([lv, label]) => (
@@ -1323,23 +1578,47 @@ function KenboHeroContent() {
               ))}
             </div>
 
-            <canvas
-              id="swing"
-              ref={swingCanvasRef}
-              width={700}
-              height={340}
-              onPointerDown={() => {
-                if (miniGameMode === 'swing') releaseSwing();
-              }}
-            />
+            <div className="mgame-stage-wrap">
+              <canvas
+                id="swing"
+                ref={swingCanvasRef}
+                width={700}
+                height={340}
+                onPointerDown={(e) => {
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  const relX = (e.clientX - rect.left) / rect.width;
+                  const relY = (e.clientY - rect.top) / rect.height;
+                  if (miniGameMode === 'swing') {
+                    releaseSwing();
+                  } else if (miniGameMode === 'balance') {
+                    if (!gameStateRef.current.balActive) startBalanceLevel(miniLevel);
+                    balSteerRef.current = relX < 0.5 ? -1 : 1;
+                  } else if (miniGameMode === 'race') {
+                    if (!gameStateRef.current.raceActive) startRaceLevel(miniLevel);
+                    const targetLane = relY < 0.42 ? 0 : relY < 0.68 ? 1 : 2;
+                    gameStateRef.current.raceLane = targetLane;
+                    playTone(500 - targetLane * 60, 0.05);
+                  }
+                }}
+                onPointerUp={() => {
+                  balSteerRef.current = 0;
+                }}
+                onPointerLeave={() => {
+                  balSteerRef.current = 0;
+                }}
+                onPointerCancel={() => {
+                  balSteerRef.current = 0;
+                }}
+              />
+            </div>
 
             {miniGameMode === 'swing' && (
-              <div className="rowbtns" style={{ display: 'flex', gap: 8, marginTop: 12 }}>
+              <div className="rowbtns" style={{ display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
                 <button className="btn btn-sun" style={{ flex: 1 }} onClick={releaseSwing}>
-                  🪂 Thả dây! (Hoặc nhấn phím Space)
+                  🪂 Thả dây! (Chạm khung hoặc nhấn Space khi thấy vạch chấm trúng bục)
                 </button>
-                <button className="btn btn-ghost" style={{ flex: 1 }} onClick={() => setupSwingLevel(miniLevel)}>
-                  ↻ Chơi lại màn này
+                <button className="btn btn-ghost" style={{ flex: '0 0 auto' }} onClick={() => setupSwingLevel(miniLevel)}>
+                  ↻ Chơi lại
                 </button>
               </div>
             )}
@@ -1349,11 +1628,27 @@ function KenboHeroContent() {
                 <button className="btn btn-wood" onClick={() => startBalanceLevel(miniLevel)}>
                   ⚖️ Bắt đầu thăng bằng
                 </button>
-                <button className="btn btn-sun" style={{ flex: 1 }} onClick={() => (gameStateRef.current.balVel -= 0.015)}>
-                  ⬅️ Nghiêng Trái
+                <button
+                  type="button"
+                  className="btn btn-sun mgame-steer-btn"
+                  style={{ flex: 1 }}
+                  onPointerDown={() => (balSteerRef.current = -1)}
+                  onPointerUp={() => (balSteerRef.current = 0)}
+                  onPointerLeave={() => (balSteerRef.current = 0)}
+                  onPointerCancel={() => (balSteerRef.current = 0)}
+                >
+                  ⬅️ Giữ Nghiêng Trái
                 </button>
-                <button className="btn btn-sun" style={{ flex: 1 }} onClick={() => (gameStateRef.current.balVel += 0.015)}>
-                  Nghiêng Phải ➡️
+                <button
+                  type="button"
+                  className="btn btn-sun mgame-steer-btn"
+                  style={{ flex: 1 }}
+                  onPointerDown={() => (balSteerRef.current = 1)}
+                  onPointerUp={() => (balSteerRef.current = 0)}
+                  onPointerLeave={() => (balSteerRef.current = 0)}
+                  onPointerCancel={() => (balSteerRef.current = 0)}
+                >
+                  Giữ Nghiêng Phải ➡️
                 </button>
               </div>
             )}
@@ -1394,8 +1689,29 @@ function KenboHeroContent() {
             <div className="gpanel">
               <h4>🐻 Chọn bạn Gấu &amp; Chăm Gấu Tamagotchi</h4>
               <p className="hint">
-                Thức ăn cho Gấu chỉ kiếm được khi bé hoàn thành Đảo vận động (+2) hoặc thắng Mini-game (+1).
+                Thức ăn cho Gấu kiếm được khi bé hoàn thành Đảo vận động (+2) hoặc thắng Mini-game (+1).
               </p>
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '10px 12px', background: '#FFFDF7', border: '1px solid var(--line)', borderRadius: 16, marginBottom: 12 }}>
+                <BearAvatar
+                  skin={bearSkin}
+                  hasCape={gameStars >= 30}
+                  size={84}
+                  mood={petStats.fun >= 85 ? 'excited' : 'happy'}
+                />
+                <div>
+                  <strong style={{ fontSize: '1.05rem', color: 'var(--ink)' }}>
+                    {(BEAR_PALETTES[bearSkin] || BEAR_PALETTES.cacao).name}
+                  </strong>
+                  <div style={{ fontSize: '.82rem', color: 'var(--sage-d)', fontWeight: 800 }}>
+                    Cấp {bearLevel[1]} · {gameStars} ⭐
+                  </div>
+                  <div style={{ fontSize: '.78rem', color: 'var(--ink2)', marginTop: 2 }}>
+                    {petStats.feedsLeft > 0 ? `Đang có ${petStats.feedsLeft} lượt thức ăn sẵn sàng!` : 'Tập thêm 1 đảo hoặc chơi Mini-game để nhận táo nhé!'}
+                  </div>
+                </div>
+              </div>
+
               <div className="skin-row">
                 {Object.entries(BEAR_SKINS).map(([skId, sk]) => (
                   <button
