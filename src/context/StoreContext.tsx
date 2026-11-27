@@ -716,10 +716,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         <div className="wrap cols">
           <div>
             <Link className="logo" href="/">
-              <span className="dot">K</span>
-              <span>
-                KENBO<small>ĐỒ CHƠI GỖ VẬN ĐỘNG</small>
-              </span>
+              <img
+                src="/uploads/logo/logokennbo.png"
+                alt="Đồ chơi Kenbo"
+                className="footer-logo-img"
+              />
             </Link>
             <div style={{ marginTop: 12, color: 'var(--ink2)', fontSize: '.9rem', lineHeight: 1.65 }}>
               <strong style={{ color: 'var(--ink)' }}>ĐỒ CHƠI KENBO</strong>
