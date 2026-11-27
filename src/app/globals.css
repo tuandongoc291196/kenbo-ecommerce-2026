@@ -600,6 +600,12 @@ nav.main a.gamenav.nav-active{background:#D98E0B;color:#fff !important;box-shado
 .mission-coach-grid{display:grid;grid-template-columns:1.15fr 1fr;gap:18px;align-items:center;margin-top:14px;text-align:left}
 .bear-demo-wrap{background:#FFFDF7;border:1.5px solid var(--line);border-radius:20px;padding:8px;box-shadow:0 8px 20px rgba(143,101,55,.08);overflow:hidden}
 .bear-demo-canvas{width:100%;height:auto;display:block;border-radius:14px}
+.bear-demo-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 6px 2px;flex-wrap:wrap}
+.bear-demo-state{font-size:.82rem;font-weight:800;color:var(--ink2)}
+.demo-replay-btn{border:1px solid var(--line);background:#FFF6E2;color:var(--wood-d);border-radius:999px;padding:5px 12px;font-weight:800;font-size:.78rem;min-height:2rem}
+.demo-replay-btn:hover{background:#FFE9B8}
+.safety-gate-box{margin-top:12px;border:1.5px dashed #E0A44E;background:#FFF7E4;border-radius:16px;padding:11px 14px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;cursor:pointer;transition:background .15s,border-color .15s}
+.safety-gate-box.checked{border-style:solid;border-color:#8A9B6A;background:#F2F7E3}
 .mission-ctrl-col{display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px}
 .mgame-stage-wrap{position:relative;border-radius:20px;overflow:hidden;border:1.5px solid var(--line);background:#FFFDF7}
 .mgame-stage-wrap canvas#swing{border:none;border-radius:0;touch-action:none}

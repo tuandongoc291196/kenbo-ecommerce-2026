@@ -144,7 +144,7 @@ function KenboHeroContent() {
   const gameStateRef = useRef({
     t: 0,
     particles: [] as { x: number; y: number; vx: number; vy: number; life: number; color: string }[],
-    // Mini-Game 1: Swing (calibrated parabolic reach)
+    // Mini-Game 1: Swing (calibrated parabolic reach + sticky moving platform)
     swMode: 'swing' as 'swing' | 'fly' | 'land' | 'miss',
     swX: 0,
     swY: 0,
@@ -153,6 +153,7 @@ function KenboHeroContent() {
     swWind: 0,
     swPlatX: 430,
     swPlatDir: 1,
+    swLandOffsetX: 60,
     swStars: [] as { x: number; y: number; got: boolean }[],
     swCollected: 0,
     swStatusMsg: '',
@@ -166,15 +167,20 @@ function KenboHeroContent() {
     balItems: [] as { x: number; y: number; vy: number; kind: 'star' | 'weight' }[],
     balSpawnTick: 0,
     balResultMsg: '',
-    // Mini-Game 3: Race (fair lane waves, full fox bike bear)
+    // Mini-Game 3: Race (world-scrolling course + true physical finish line crossing)
     raceLane: 1,
     raceDrawY: 185,
     raceDist: 0,
+    raceFinishWorldX: 1350,
     raceActive: false,
+    raceCrossing: false,
+    raceCoastX: 0,
+    raceRibbonBroken: false,
+    raceBoostFrames: 0,
     raceStars: 0,
     raceLives: 3,
     raceInvuln: 0,
-    raceObs: [] as { x: number; lane: number; kind: 'pillow' | 'star' | 'apple' }[],
+    raceObs: [] as { worldX: number; lane: number; kind: 'pillow' | 'star' | 'apple'; collected?: boolean }[],
     raceResultMsg: ''
   });
 
@@ -386,32 +392,47 @@ function KenboHeroContent() {
     playTone(580, 0.1);
   }
 
-  function buildFairRaceWave(startX: number, lvl: 1 | 2 | 3) {
-    const items: { x: number; lane: number; kind: 'pillow' | 'star' | 'apple' }[] = [];
+  function buildFairRaceWave(worldX: number, lvl: 1 | 2 | 3, forceStar = false) {
+    const items: { worldX: number; lane: number; kind: 'pillow' | 'star' | 'apple'; collected?: boolean }[] = [];
     const safeLane = Math.floor(Math.random() * 3);
     const otherLanes = [0, 1, 2].filter((l) => l !== safeLane);
-    // Guarantee safe lane always open (and give a star on it often)
-    items.push({ x: startX, lane: safeLane, kind: Math.random() < 0.72 ? 'star' : 'apple' });
-    items.push({ x: startX + 20, lane: otherLanes[0], kind: 'pillow' });
+    items.push({
+      worldX,
+      lane: safeLane,
+      kind: forceStar || Math.random() < 0.78 ? 'star' : 'apple'
+    });
+    items.push({ worldX: worldX + 18, lane: otherLanes[0], kind: 'pillow' });
     if (lvl >= 2 && Math.random() < 0.55) {
-      items.push({ x: startX + 35, lane: otherLanes[1], kind: 'pillow' });
+      items.push({ worldX: worldX + 34, lane: otherLanes[1], kind: 'pillow' });
     }
     return items;
   }
 
   function startRaceLevel(lvl: 1 | 2 | 3) {
     const gs = gameStateRef.current;
+    const finishWorldX = lvl === 1 ? 1350 : lvl === 2 ? 1850 : 2350;
+    const gap = lvl === 1 ? 195 : lvl === 2 ? 175 : 155;
     gs.raceDist = 0;
+    gs.raceFinishWorldX = finishWorldX;
     gs.raceLane = 1;
     gs.raceDrawY = 185;
     gs.raceStars = 0;
     gs.raceLives = lvl === 3 ? 2 : 3;
     gs.raceInvuln = 0;
+    gs.raceCrossing = false;
+    gs.raceCoastX = 0;
+    gs.raceRibbonBroken = false;
+    gs.raceBoostFrames = 0;
     gs.raceResultMsg = '';
-    const obs: { x: number; lane: number; kind: 'pillow' | 'star' | 'apple' }[] = [];
-    const gap = lvl === 1 ? 215 : lvl === 2 ? 185 : 160;
-    for (let i = 0; i < 4; i++) {
-      obs.push(...buildFairRaceWave(420 + i * gap, lvl));
+
+    const obs: { worldX: number; lane: number; kind: 'pillow' | 'star' | 'apple'; collected?: boolean }[] = [];
+    let wx = 340;
+    let waveIdx = 0;
+    // Leave clean 240px runway before finish line so finish crossing feels rewarding
+    while (wx <= finishWorldX - 240) {
+      obs.push(...buildFairRaceWave(wx, lvl, waveIdx < 4 || waveIdx % 2 === 0));
+      wx += gap;
+      waveIdx += 1;
     }
     gs.raceObs = obs;
     gs.raceActive = true;
@@ -611,19 +632,32 @@ function KenboHeroContent() {
               c.lineTo(bx + 12, by);
               c.stroke();
 
-              // Predict trajectory dots using exact physics so kids can aim easily!
+              // Predict trajectory dots simulating moving platform ahead in time!
               let px = sw.bx;
               let py = sw.by;
               let pvx = sw.vx;
               let pvy = sw.vy;
+              let simPlatX = gs.swPlatX;
+              let simPlatDir = gs.swPlatDir;
+              const simSpd = miniLevel === 2 ? 0.95 : miniLevel === 3 ? 1.45 : 0;
               let hitMat = false;
-              const maxDots = miniLevel === 1 ? 66 : miniLevel === 2 ? 42 : 26;
+              const maxDots = miniLevel === 1 ? 66 : miniLevel === 2 ? 44 : 28;
               for (let step = 1; step <= 70; step++) {
+                if (miniLevel >= 2) {
+                  simPlatX += simPlatDir * simSpd;
+                  if (simPlatX < 395) {
+                    simPlatX = 395;
+                    simPlatDir = 1;
+                  } else if (simPlatX > W - platW - 28) {
+                    simPlatX = W - platW - 28;
+                    simPlatDir = -1;
+                  }
+                }
                 pvy += 0.22;
                 pvx += gs.swWind * 0.006;
                 px += pvx;
                 py += pvy;
-                if (py >= platY - 8 && px >= gs.swPlatX && px <= gs.swPlatX + platW) {
+                if (py >= platY - 12 && px >= simPlatX && px <= simPlatX + platW) {
                   hitMat = true;
                   break;
                 }
@@ -674,14 +708,16 @@ function KenboHeroContent() {
                   }
                 });
 
-                // Generous landing check onto cushion mat (top + feet tolerance)
+                // Landing onto cushion mat — lock swLandOffsetX so Gấu rides WITH moving platform!
                 if (gs.swVy > 0 && gs.swY + 18 >= platY && gs.swY <= platY + 28 && gs.swX >= gs.swPlatX - 10 && gs.swX <= gs.swPlatX + platW + 10) {
+                  gs.swLandOffsetX = Math.max(18, Math.min(platW - 18, gs.swX - gs.swPlatX));
+                  gs.swX = gs.swPlatX + gs.swLandOffsetX;
                   gs.swY = platY - 22;
                   if (gs.swCollected >= needStars) {
                     gs.swMode = 'land';
                     gs.swStatusMsg = '🎉 Tuyệt vời! Gấu đáp êm & hái đủ sao!';
                     handleWinMiniGame('Đu dây hái sao');
-                    setTimeout(() => setupSwingLevel(miniLevel), 1500);
+                    setTimeout(() => setupSwingLevel(miniLevel), 1650);
                   } else {
                     gs.swMode = 'miss';
                     gs.swStatusMsg = `Đã đáp bục nhưng cần hái đủ ${needStars} ⭐ trên đường bay!`;
@@ -694,20 +730,24 @@ function KenboHeroContent() {
                   playTone(200, 0.2);
                   setTimeout(() => setupSwingLevel(miniLevel), 1300);
                 }
+              } else if (gs.swMode === 'land') {
+                // Keep bear anchored onto moving platform while celebrating!
+                gs.swX = gs.swPlatX + gs.swLandOffsetX;
+                gs.swY = platY - 22;
               }
 
               bx = gs.swX;
               by = gs.swY;
               drawCuteBear(c, bx, by, 0.68, bearSkin, {
-                leftArm: -2.2,
-                rightArm: 2.2,
+                leftArm: gs.swMode === 'land' ? -2.4 + Math.sin(gs.t * 10) * 0.25 : -2.2,
+                rightArm: gs.swMode === 'land' ? 2.4 - Math.sin(gs.t * 10) * 0.25 : 2.2,
                 leftLeg: gs.swMode === 'land' ? -0.15 : 0.35,
                 rightLeg: gs.swMode === 'land' ? 0.15 : -0.25,
                 bodyTilt: gs.swMode === 'fly' ? 0.28 : 0,
                 mood: gs.swMode === 'miss' ? 'oops' : 'excited',
                 blink,
                 hasCape: true,
-                scarfWave: 0.9
+                scarfWave: gs.swMode === 'land' ? 0.2 : 0.9
               });
             }
 
@@ -907,16 +947,21 @@ function KenboHeroContent() {
               c.fillText(gs.balResultMsg, W / 2, 118);
             }
           } else {
-            // Game 3: Fair 3-lane Fox Bike Race
+            // Game 3: True World-Scrolling 3-Lane Race + Real Finish-Line Crossing!
             const laneY = [110, 185, 260];
-            const maxDist = miniLevel === 1 ? 1100 : miniLevel === 2 ? 1550 : 2000;
+            const BEAR_BASE_X = 122;
+            const finishWorldX = gs.raceFinishWorldX || (miniLevel === 1 ? 1350 : miniLevel === 2 ? 1850 : 2350);
             const needStars = miniLevel === 1 ? 3 : miniLevel === 2 ? 4 : 6;
-            const gap = miniLevel === 1 ? 215 : miniLevel === 2 ? 185 : 160;
 
+            // Road surface
             c.fillStyle = '#F7DFB9';
             c.fillRect(0, 72, W, 230);
+
+            // Scrolling lane dashes
+            const dashOffset = -(gs.raceDist % 44);
             c.strokeStyle = '#FFF8E7';
-            c.setLineDash([18, 12]);
+            c.setLineDash([22, 22]);
+            c.lineDashOffset = -dashOffset;
             c.lineWidth = 3;
             [148, 222].forEach((ly) => {
               c.beginPath();
@@ -925,33 +970,29 @@ function KenboHeroContent() {
               c.stroke();
             });
             c.setLineDash([]);
-            // Checkered finish bar
-            c.fillStyle = '#647646';
-            c.fillRect(W - 30, 72, 16, 230);
+            c.lineDashOffset = 0;
 
-            // Smooth lane transition
+            // Update smooth vertical lane transition
             gs.raceDrawY += (laneY[gs.raceLane] - gs.raceDrawY) * 0.28;
 
             if (gs.raceActive) {
-              const baseSpd = 2.6 + miniLevel * 0.65 + (gs.raceDist / maxDist) * 1.1;
-              gs.raceDist += baseSpd * 0.85;
+              const boostBonus = gs.raceBoostFrames > 0 ? 1.8 : 0;
+              if (gs.raceBoostFrames > 0) gs.raceBoostFrames -= 1;
+              const baseSpd = 2.8 + miniLevel * 0.65 + (gs.raceDist / finishWorldX) * 0.9 + boostBonus;
+              gs.raceDist += baseSpd;
               if (gs.raceInvuln > 0) gs.raceInvuln -= 1;
 
-              let maxObsX = 0;
               gs.raceObs.forEach((ob) => {
-                maxObsX = Math.max(maxObsX, ob.x);
-              });
-
-              const survivors: typeof gs.raceObs = [];
-              gs.raceObs.forEach((ob) => {
-                ob.x -= baseSpd;
-                if (Math.abs(ob.x - 118) < 34 && ob.lane === gs.raceLane) {
+                if (ob.collected) return;
+                const obScreenX = BEAR_BASE_X + (ob.worldX - gs.raceDist);
+                if (Math.abs(obScreenX - BEAR_BASE_X) < 34 && ob.lane === gs.raceLane) {
                   if (ob.kind === 'star') {
+                    ob.collected = true;
                     gs.raceStars += 1;
                     playTone(880, 0.1);
                     for (let i = 0; i < 6; i++) {
                       gs.particles.push({
-                        x: 118,
+                        x: BEAR_BASE_X,
                         y: gs.raceDrawY,
                         vx: (Math.random() - 0.5) * 4,
                         vy: (Math.random() - 0.5) * 4,
@@ -959,12 +1000,12 @@ function KenboHeroContent() {
                         color: '#F2B84B'
                       });
                     }
-                    return;
                   } else if (ob.kind === 'apple') {
-                    gs.raceDist += 80;
+                    ob.collected = true;
+                    gs.raceBoostFrames = 40;
                     playTone(1040, 0.14);
-                    return;
                   } else if (gs.raceInvuln === 0) {
+                    ob.collected = true;
                     gs.raceLives -= 1;
                     gs.raceInvuln = 55;
                     playTone(170, 0.2, 'sawtooth');
@@ -972,50 +1013,88 @@ function KenboHeroContent() {
                       gs.raceActive = false;
                       gs.raceResultMsg = 'Hết tim rồi! Bấm "Xuất phát!" để đua lại nhé!';
                     }
-                    return;
                   }
                 }
-                if (ob.x > -35) survivors.push(ob);
               });
 
-              // Spawn next wave only when spacing guarantees clear safe lane
-              if (maxObsX < W - gap) {
-                survivors.push(...buildFairRaceWave(W + 40, miniLevel));
-              }
-              gs.raceObs = survivors;
-
-              if (gs.raceDist >= maxDist) {
+              // Physical Finish-Line Crossing Check: front wheel reaches checkered finishWorldX!
+              if (gs.raceDist >= finishWorldX) {
                 gs.raceActive = false;
+                gs.raceCrossing = true;
+                gs.raceRibbonBroken = true;
+                gs.raceCoastX = 0;
                 if (gs.raceStars >= needStars) {
-                  gs.raceResultMsg = `🏁 Về đích rực rỡ với ${gs.raceStars} ⭐!`;
+                  gs.raceResultMsg = `🏁 Gấu cán đích rực rỡ với ${gs.raceStars} ⭐!`;
                   handleWinMiniGame('Đua xe né gối');
                 } else {
                   playTone(250, 0.2);
-                  gs.raceResultMsg = `Về đích rồi nhưng mới ăn ${gs.raceStars}/${needStars} ⭐ — thử lại nhé!`;
+                  gs.raceResultMsg = `Gấu đã qua vạch đích nhưng mới ăn ${gs.raceStars}/${needStars} ⭐ — thử lại nhé!`;
                 }
+              }
+            } else if (gs.raceCrossing && gs.raceCoastX < 74) {
+              // Coast smoothly +74px past the finish line for celebratory crossing!
+              gs.raceCoastX += 2.6;
+            }
+
+            // Draw real Checkered Finish Line + Arch entering from right when approaching end
+            const finishScreenX = BEAR_BASE_X + (finishWorldX - gs.raceDist);
+            if (finishScreenX <= W + 60 && finishScreenX >= -80) {
+              const sq = 14;
+              for (let row = 0; row < 16; row++) {
+                for (let col = 0; col < 2; col++) {
+                  c.fillStyle = (row + col) % 2 === 0 ? '#3A2817' : '#FFFBF1';
+                  c.fillRect(finishScreenX + col * sq, 72 + row * 14.375, sq, 14.375);
+                }
+              }
+              // Finish Arch Banner
+              c.fillStyle = '#C96A44';
+              c.strokeStyle = '#43301D';
+              c.lineWidth = 2;
+              c.beginPath();
+              c.roundRect(finishScreenX - 24, 42, 74, 26, 13);
+              c.fill();
+              c.stroke();
+              c.fillStyle = '#FFF8E7';
+              c.font = '900 13px Nunito, sans-serif';
+              c.textAlign = 'center';
+              c.fillText('🏁 ĐÍCH', finishScreenX + 13, 59);
+
+              // Red finish ribbon across road (snaps when crossed!)
+              if (!gs.raceRibbonBroken) {
+                c.strokeStyle = '#E24B3B';
+                c.lineWidth = 4;
+                c.beginPath();
+                c.moveTo(finishScreenX + 4, 76);
+                c.lineTo(finishScreenX + 4, 298);
+                c.stroke();
               }
             }
 
+            // Draw visible world-space obstacles & collectibles
             gs.raceObs.forEach((ob) => {
+              if (ob.collected) return;
+              const sx = BEAR_BASE_X + (ob.worldX - gs.raceDist);
+              if (sx < -45 || sx > W + 45) return;
               const oy = laneY[ob.lane];
-              if (ob.kind === 'star') drawCuteStar(c, ob.x, oy, 14, gs.t * 2.5, true);
-              else if (ob.kind === 'apple') drawCuteApple(c, ob.x, oy, 13);
-              else drawCutePillow(c, ob.x, oy, 42, 26);
+              if (ob.kind === 'star') drawCuteStar(c, sx, oy, 14, gs.t * 2.5, true);
+              else if (ob.kind === 'apple') drawCuteApple(c, sx, oy, 13);
+              else drawCutePillow(c, sx, oy, 42, 26);
             });
 
+            const bearDrawX = BEAR_BASE_X + gs.raceCoastX;
             c.globalAlpha = gs.raceInvuln > 0 && Math.floor(gs.raceInvuln / 5) % 2 === 0 ? 0.45 : 1;
             drawWoodenFoxBike(
               c,
-              118,
+              bearDrawX,
               gs.raceDrawY + 4,
-              gs.raceActive ? gs.t * 9 : 0,
+              gs.raceActive || (gs.raceCrossing && gs.raceCoastX < 74) ? gs.t * 9 : 0,
               bearSkin,
               cape,
               gs.raceInvuln > 0 ? 'oops' : 'excited'
             );
             c.globalAlpha = 1;
 
-            const pct = Math.min(100, Math.round((gs.raceDist / maxDist) * 100));
+            const pct = Math.min(100, Math.round((gs.raceDist / finishWorldX) * 100));
             c.fillStyle = '#43301D';
             c.font = '800 14px Nunito, sans-serif';
             c.textAlign = 'left';
@@ -1395,6 +1474,43 @@ function KenboHeroContent() {
                     .
                   </p>
 
+                  {/* BƯỚC AN TOÀN BẮT BUỘC TRƯỚC KHI BẮT ĐẦU TẬP */}
+                  <label className={`safety-gate-box ${safetyChecked ? 'checked' : ''}`}>
+                    <span style={{ display: 'flex', alignItems: 'center', gap: 10, fontWeight: 800, fontSize: '.9rem', color: safetyChecked ? '#44542A' : '#8A3B1E' }}>
+                      <input
+                        type="checkbox"
+                        checked={safetyChecked}
+                        onChange={(e) => {
+                          const checked = e.target.checked;
+                          setSafetyChecked(checked);
+                          if (!checked) {
+                            setTimerRunning(false);
+                          } else {
+                            playTone(680, 0.12);
+                            setCelebrateTick((c) => c + 1);
+                            toast('✓ Đã mở khóa buổi tập! Bé làm theo mẫu của Gấu nhé!');
+                          }
+                        }}
+                        style={{ width: 20, height: 20, accentColor: '#647646', flex: 'none' }}
+                      />
+                      <span>
+                        🛡️ Bước 1 (Bắt buộc): Ba mẹ đã trải thảm êm, kiểm tra khung chắc chắn &amp; vùng an toàn 50 cm quanh bé
+                      </span>
+                    </span>
+                    <span
+                      style={{
+                        fontSize: '.76rem',
+                        fontWeight: 900,
+                        padding: '4px 10px',
+                        borderRadius: 999,
+                        background: safetyChecked ? '#647646' : '#C96A44',
+                        color: '#fff'
+                      }}
+                    >
+                      {safetyChecked ? '✓ Đã sẵn sàng tập' : '🔒 Cần tích trước khi chơi'}
+                    </span>
+                  </label>
+
                   {/* 2-COLUMN WORKOUT STAGE: FULL-BODY BEAR COACH LEFT + COUNTER RIGHT */}
                   <div className="mission-coach-grid">
                     <div>
@@ -1404,7 +1520,9 @@ function KenboHeroContent() {
                         missionName={curMission.name}
                         skin={bearSkin}
                         hasCape={gameStars >= 30}
-                        celebrateTick={celebrateTick}
+                        repTrigger={celebrateTick}
+                        isHoldingTime={timerRunning}
+                        isCompleted={gameCount >= missionTarget(curMission)}
                       />
                     </div>
 
@@ -1417,11 +1535,19 @@ function KenboHeroContent() {
                         <div style={{ margin: '8px 0', display: 'grid', justifyItems: 'center', gap: 6 }}>
                           <button
                             className="tapbtn"
-                            style={{ background: timerRunning ? 'var(--clay)' : 'var(--sage-d)', color: '#fff', width: 132, height: 132 }}
-                            disabled={gameCount >= missionTarget(curMission)}
+                            style={{
+                              background: !safetyChecked ? '#D9CBB5' : timerRunning ? 'var(--clay)' : 'var(--sage-d)',
+                              color: !safetyChecked ? '#7A6650' : '#fff',
+                              width: 136,
+                              height: 136,
+                              opacity: !safetyChecked ? 0.75 : 1
+                            }}
+                            disabled={!safetyChecked || gameCount >= missionTarget(curMission)}
                             onClick={() => setTimerRunning(!timerRunning)}
                           >
-                            {gameCount >= missionTarget(curMission)
+                            {!safetyChecked
+                              ? '🔒 TÍCH AN TOÀN\nTRƯỚC KHI TẬP'
+                              : gameCount >= missionTarget(curMission)
                               ? 'ĐỦ GIÂY ✓'
                               : timerRunning
                               ? 'ĐANG ĐẾM\n(Tạm dừng)'
@@ -1438,9 +1564,14 @@ function KenboHeroContent() {
                           </div>
                           <button
                             className="tapbtn"
-                            disabled={rhythmPct < 100 || gameCount >= missionTarget(curMission)}
-                            style={{ opacity: rhythmPct < 100 ? 0.55 : 1 }}
+                            disabled={!safetyChecked || rhythmPct < 100 || gameCount >= missionTarget(curMission)}
+                            style={{
+                              opacity: !safetyChecked || rhythmPct < 100 ? 0.55 : 1,
+                              background: !safetyChecked ? '#D9CBB5' : undefined,
+                              color: !safetyChecked ? '#7A6650' : undefined
+                            }}
                             onClick={() => {
+                              if (!safetyChecked) return;
                               const target = missionTarget(curMission);
                               if (gameCount < target && rhythmPct >= 100) {
                                 const next = gameCount + 1;
@@ -1451,43 +1582,23 @@ function KenboHeroContent() {
                               }
                             }}
                           >
-                            {gameCount >= missionTarget(curMission)
+                            {!safetyChecked
+                              ? '🔒 TÍCH AN TOÀN\nĐỂ BẮT ĐẦU'
+                              : gameCount >= missionTarget(curMission)
                               ? 'ĐỦ LƯỢT ✓'
                               : rhythmPct < 100
                               ? `CHỜ NHỊP\n${rhythmPct}%`
                               : 'HOÀN THÀNH\n+1 LƯỢT'}
                           </button>
                           <small style={{ color: 'var(--ink2)', fontWeight: 700 }}>
-                            🥁 Nhịp tập 1.4 giây/lượt chống bấm liên thanh
+                            🥁 Nhịp tập 1.4 giây/lượt chống bấm liên thanh — mỗi lượt Gấu thực hiện lại 1 lần
                           </small>
                         </div>
                       )}
                     </div>
                   </div>
 
-                  <label
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      gap: 8,
-                      margin: '14px 0 8px',
-                      fontSize: '.86rem',
-                      fontWeight: 800,
-                      color: 'var(--ink2)',
-                      cursor: 'pointer'
-                    }}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={safetyChecked}
-                      onChange={(e) => setSafetyChecked(e.target.checked)}
-                      style={{ width: 18, height: 18 }}
-                    />
-                    🛡️ Ba mẹ đã kiểm tra thảm êm &amp; vùng an toàn 50 cm khi bé tập
-                  </label>
-
-                  <div className="rowbtns" style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>
+                  <div className="rowbtns" style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap', marginTop: 14 }}>
                     <button
                       type="button"
                       className={`btn hold-btn ${parentOk ? 'ok' : ''}`}

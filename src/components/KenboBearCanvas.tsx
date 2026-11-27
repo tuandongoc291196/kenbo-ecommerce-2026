@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
 export interface BearPalette {
   name: string;
@@ -62,13 +62,13 @@ export const BEAR_PALETTES: Record<string, BearPalette> = {
 };
 
 export interface BearPose {
-  leftArm?: number; // radians, 0 = down at side, negative = raised outward/up (left side)
-  rightArm?: number; // radians, 0 = down at side, positive = raised outward/up (right side)
-  leftLeg?: number; // radians
-  rightLeg?: number; // radians
+  leftArm?: number;
+  rightArm?: number;
+  leftLeg?: number;
+  rightLeg?: number;
   bodyTilt?: number;
   headTilt?: number;
-  squat?: number; // 0..1 squash
+  squat?: number;
   facing?: 1 | -1;
   mood?: 'happy' | 'excited' | 'focus' | 'oops';
   blink?: boolean;
@@ -79,7 +79,7 @@ export interface BearPose {
 export function drawCuteBear(
   c: CanvasRenderingContext2D,
   x: number,
-  y: number, // hip / center-of-body vertical anchor; feet reach ~y + 34*scale, top of ears ~y - 54*scale
+  y: number,
   scale: number,
   skinKey: string,
   pose: BearPose = {}
@@ -88,8 +88,8 @@ export function drawCuteBear(
   const {
     leftArm = -0.35,
     rightArm = 0.35,
-    leftLeg = -0.1,
-    rightLeg = 0.1,
+    leftLeg = -0.08,
+    rightLeg = 0.08,
     bodyTilt = 0,
     headTilt = 0,
     squat = 0,
@@ -111,7 +111,6 @@ export function drawCuteBear(
   c.lineJoin = 'round';
   c.lineCap = 'round';
 
-  // Superhero cape behind bear if unlocked
   if (hasCape) {
     c.save();
     c.fillStyle = '#E04F33';
@@ -128,7 +127,6 @@ export function drawCuteBear(
     c.restore();
   }
 
-  // Helper for rounded limb (leg or arm)
   function drawLimb(ox: number, oy: number, angle: number, len: number, r: number, isLeg: boolean) {
     c.save();
     c.translate(ox, oy);
@@ -141,7 +139,6 @@ export function drawCuteBear(
     c.fill();
     c.stroke();
 
-    // Cute paw / foot pad at the tip
     c.fillStyle = pal.belly;
     c.beginPath();
     c.ellipse(0, len - r * 0.62, r * 0.65, r * (isLeg ? 0.52 : 0.48), 0, 0, Math.PI * 2);
@@ -149,14 +146,10 @@ export function drawCuteBear(
     c.restore();
   }
 
-  // 1. Two legs (articulated)
   drawLimb(-10, 12, leftLeg, 24, 7.2, true);
   drawLimb(10, 12, rightLeg, 24, 7.2, true);
-
-  // 2. Back arm (left side when facing right)
   drawLimb(-16, -9, leftArm, 22, 6.2, false);
 
-  // 3. Chubby torso + soft belly patch
   c.fillStyle = pal.fur;
   c.strokeStyle = pal.outline;
   c.lineWidth = 2.6;
@@ -170,15 +163,12 @@ export function drawCuteBear(
   c.ellipse(1.5, 4, 11.5, 13, 0, 0, Math.PI * 2);
   c.fill();
 
-  // 4. Front arm (right side)
   drawLimb(16, -9, rightArm, 22, 6.2, false);
 
-  // 5. Cozy Scarf around neck
   c.save();
   c.fillStyle = pal.scarf;
   c.strokeStyle = pal.outline;
   c.lineWidth = 2.1;
-  // Scarf tail
   c.beginPath();
   c.moveTo(-8, -13);
   c.quadraticCurveTo(-18 - scarfWave * 5, -7, -20 - scarfWave * 7, -1);
@@ -186,19 +176,16 @@ export function drawCuteBear(
   c.closePath();
   c.fill();
   c.stroke();
-  // Scarf collar
   c.beginPath();
   c.roundRect(-14, -17, 28, 7.5, 4);
   c.fill();
   c.stroke();
   c.restore();
 
-  // 6. Head (ears, face, sparkling eyes, rosy cheeks, snout, nose & mouth)
   c.save();
   c.translate(0, -29);
   c.rotate(headTilt);
 
-  // Ears
   [-15, 15].forEach((ex) => {
     c.fillStyle = pal.fur;
     c.strokeStyle = pal.outline;
@@ -214,7 +201,6 @@ export function drawCuteBear(
     c.fill();
   });
 
-  // Main head
   c.fillStyle = pal.fur;
   c.strokeStyle = pal.outline;
   c.lineWidth = 2.6;
@@ -223,7 +209,6 @@ export function drawCuteBear(
   c.fill();
   c.stroke();
 
-  // Rosy cheeks
   c.fillStyle = pal.cheek;
   c.globalAlpha = 0.55;
   c.beginPath();
@@ -232,13 +217,11 @@ export function drawCuteBear(
   c.fill();
   c.globalAlpha = 1;
 
-  // Snout oval
   c.fillStyle = pal.belly;
   c.beginPath();
   c.ellipse(0, 5.5, 9.2, 6.8, 0, 0, Math.PI * 2);
   c.fill();
 
-  // Eyes (with blink & expression)
   const eyeX = 8.2;
   const eyeY = -2.2;
   if (blink || mood === 'oops') {
@@ -267,7 +250,6 @@ export function drawCuteBear(
       c.beginPath();
       c.arc(ex, eyeY, 3.2, 0, Math.PI * 2);
       c.fill();
-      // Catchlight sparkle
       c.fillStyle = '#FFFFFF';
       c.beginPath();
       c.arc(ex - 1, eyeY - 1.1, 1.15, 0, Math.PI * 2);
@@ -275,13 +257,11 @@ export function drawCuteBear(
     });
   }
 
-  // Cute button nose
   c.fillStyle = pal.outline;
   c.beginPath();
   c.ellipse(0, 3.2, 3.6, 2.5, 0, 0, Math.PI * 2);
   c.fill();
 
-  // Mouth
   c.strokeStyle = pal.outline;
   c.lineWidth = 2;
   if (mood === 'excited') {
@@ -309,6 +289,210 @@ export function drawCuteBear(
     c.quadraticCurveTo(1.8, 9.5, 3.6, 7.2);
     c.stroke();
   }
+
+  c.restore();
+  c.restore();
+}
+
+/**
+ * True horizontal 3/4 side-profile bear crawling on hands and knees along the floor.
+ * Anchor y is floorY (paws and knees touch y = 0).
+ */
+export function drawCrawlingBear(
+  c: CanvasRenderingContext2D,
+  x: number,
+  floorY: number,
+  scale: number,
+  skinKey: string,
+  phase: number,
+  options: { hasCape?: boolean; blink?: boolean; facing?: 1 | -1 } = {}
+) {
+  const pal = BEAR_PALETTES[skinKey] || BEAR_PALETTES.cacao;
+  const { hasCape = false, blink = false, facing = 1 } = options;
+  const stepA = Math.sin(phase);
+  const stepB = Math.sin(phase + Math.PI);
+
+  c.save();
+  c.translate(x, floorY);
+  c.scale(facing * scale, scale);
+  c.lineJoin = 'round';
+  c.lineCap = 'round';
+
+  // Soft floor shadow
+  c.fillStyle = 'rgba(67, 48, 29, 0.14)';
+  c.beginPath();
+  c.ellipse(0, 0, 34, 5, 0, 0, Math.PI * 2);
+  c.fill();
+
+  function drawCrawlLimb(hipX: number, hipY: number, stride: number, isKnee: boolean, isDark: boolean) {
+    c.save();
+    c.translate(hipX, hipY);
+    c.fillStyle = isDark ? pal.furDark : pal.fur;
+    c.strokeStyle = pal.outline;
+    c.lineWidth = 2.3;
+    if (isKnee) {
+      // Bent crawling leg (thigh + shin touching floor)
+      const lift = Math.max(0, -stride) * 4;
+      c.beginPath();
+      c.roundRect(-6 + stride * 7, -2, 13, 19 - lift * 0.4, 6);
+      c.fill();
+      c.stroke();
+      // Back foot paw sticking out slightly behind knee
+      c.beginPath();
+      c.ellipse(-8 + stride * 7, 15 - lift * 0.4, 7.5, 4.5, 0, 0, Math.PI * 2);
+      c.fill();
+      c.stroke();
+    } else {
+      // Front arm reaching forward onto palm
+      const lift = Math.max(0, stride) * 4.5;
+      c.rotate(-0.18 + stride * 0.34);
+      c.beginPath();
+      c.roundRect(-5.5, 0, 11, 20 - lift * 0.3, 5.5);
+      c.fill();
+      c.stroke();
+      c.fillStyle = pal.belly;
+      c.beginPath();
+      c.ellipse(1.5, 18 - lift * 0.3, 5.5, 3.6, 0, 0, Math.PI * 2);
+      c.fill();
+    }
+    c.restore();
+  }
+
+  // Far-side arm & knee (behind horizontal torso)
+  drawCrawlLimb(15, -18, stepB, false, true);
+  drawCrawlLimb(-17, -18, stepA, true, true);
+
+  // Cute round pom-pom tail at rear
+  c.fillStyle = pal.belly;
+  c.strokeStyle = pal.outline;
+  c.lineWidth = 2.2;
+  c.beginPath();
+  c.arc(-28, -26, 6.2, 0, Math.PI * 2);
+  c.fill();
+  c.stroke();
+
+  // Optional superhero cape draped along horizontal back
+  if (hasCape) {
+    c.fillStyle = '#E04F33';
+    c.strokeStyle = pal.outline;
+    c.lineWidth = 2.1;
+    c.beginPath();
+    c.moveTo(14, -34);
+    c.quadraticCurveTo(-8, -42, -32, -31);
+    c.quadraticCurveTo(-20, -18, 10, -20);
+    c.closePath();
+    c.fill();
+    c.stroke();
+  }
+
+  // Horizontal plump torso
+  c.fillStyle = pal.fur;
+  c.strokeStyle = pal.outline;
+  c.lineWidth = 2.5;
+  c.beginPath();
+  c.ellipse(-1, -24, 24.5, 14.5, -0.05, 0, Math.PI * 2);
+  c.fill();
+  c.stroke();
+
+  // Cream tummy underneath
+  c.fillStyle = pal.belly;
+  c.beginPath();
+  c.ellipse(1, -15.5, 16.5, 6.2, 0, 0, Math.PI * 2);
+  c.fill();
+
+  // Near-side knee & front arm (in front of torso)
+  drawCrawlLimb(-15, -16, stepB, true, false);
+  drawCrawlLimb(17, -16, stepA, false, false);
+
+  // Cozy neck scarf
+  c.fillStyle = pal.scarf;
+  c.strokeStyle = pal.outline;
+  c.lineWidth = 2;
+  c.beginPath();
+  c.roundRect(12, -33, 9, 17, 4.5);
+  c.fill();
+  c.stroke();
+
+  // Head lifted & looking forward (3/4 cute side profile)
+  c.save();
+  c.translate(27, -34 + Math.abs(stepA) * 1.4);
+
+  // Back ear & front ear
+  [
+    { ex: 8, ey: -15, dark: true },
+    { ex: -7, ey: -16, dark: false }
+  ].forEach(({ ex, ey, dark }) => {
+    c.fillStyle = dark ? pal.furDark : pal.fur;
+    c.strokeStyle = pal.outline;
+    c.lineWidth = 2.3;
+    c.beginPath();
+    c.arc(ex, ey, 7.2, 0, Math.PI * 2);
+    c.fill();
+    c.stroke();
+    c.fillStyle = pal.earInner;
+    c.beginPath();
+    c.arc(ex, ey, 3.8, 0, Math.PI * 2);
+    c.fill();
+  });
+
+  // Round head
+  c.fillStyle = pal.fur;
+  c.strokeStyle = pal.outline;
+  c.lineWidth = 2.5;
+  c.beginPath();
+  c.ellipse(0, 0, 18.5, 17, 0, 0, Math.PI * 2);
+  c.fill();
+  c.stroke();
+
+  // Snout facing forward-right
+  c.fillStyle = pal.belly;
+  c.beginPath();
+  c.ellipse(10.5, 4.5, 8.2, 6.2, 0, 0, Math.PI * 2);
+  c.fill();
+
+  // Cheek
+  c.fillStyle = pal.cheek;
+  c.globalAlpha = 0.55;
+  c.beginPath();
+  c.ellipse(-2, 4.5, 4.2, 2.6, 0, 0, Math.PI * 2);
+  c.fill();
+  c.globalAlpha = 1;
+
+  // Eyes (3/4 view: front eye + outer eye)
+  if (blink) {
+    c.strokeStyle = pal.outline;
+    c.lineWidth = 2.2;
+    [3.5, 13.2].forEach((ex) => {
+      c.beginPath();
+      c.arc(ex, -2, 2.8, Math.PI, 0);
+      c.stroke();
+    });
+  } else {
+    [
+      { ex: 3.5, r: 3.1 },
+      { ex: 13.5, r: 2.7 }
+    ].forEach(({ ex, r }) => {
+      c.fillStyle = pal.outline;
+      c.beginPath();
+      c.arc(ex, -2.5, r, 0, Math.PI * 2);
+      c.fill();
+      c.fillStyle = '#FFFFFF';
+      c.beginPath();
+      c.arc(ex - 0.8, -3.5, 1.05, 0, Math.PI * 2);
+      c.fill();
+    });
+  }
+
+  // Nose + smile
+  c.fillStyle = pal.outline;
+  c.beginPath();
+  c.ellipse(15.5, 2.2, 3.2, 2.2, 0, 0, Math.PI * 2);
+  c.fill();
+  c.strokeStyle = pal.outline;
+  c.lineWidth = 1.9;
+  c.beginPath();
+  c.arc(11.5, 5.5, 3.6, 0.15, Math.PI * 0.82);
+  c.stroke();
 
   c.restore();
   c.restore();
@@ -359,7 +543,6 @@ export function drawCutePillow(c: CanvasRenderingContext2D, x: number, y: number
   c.roundRect(-w / 2, -h / 2, w, h, 9);
   c.fill();
   c.stroke();
-  // Cute cross stitch button
   c.strokeStyle = '#FFF3DF';
   c.lineWidth = 2;
   c.beginPath();
@@ -381,7 +564,6 @@ export function drawCuteApple(c: CanvasRenderingContext2D, x: number, y: number,
   c.arc(0, 2, r, 0, Math.PI * 2);
   c.fill();
   c.stroke();
-  // Leaf
   c.fillStyle = '#759B47';
   c.beginPath();
   c.ellipse(5, -r + 2, 6, 3.2, -0.5, 0, Math.PI * 2);
@@ -402,13 +584,11 @@ export function drawWoodenFoxBike(
   c.save();
   c.translate(x, y);
 
-  // Shadow underneath
   c.fillStyle = 'rgba(67, 48, 29, 0.14)';
   c.beginPath();
   c.ellipse(0, 18, 36, 6, 0, 0, Math.PI * 2);
   c.fill();
 
-  // Back & front wheels
   [-22, 22].forEach((wx) => {
     c.save();
     c.translate(wx, 7);
@@ -432,7 +612,6 @@ export function drawWoodenFoxBike(
     c.restore();
   });
 
-  // Wooden frame
   c.fillStyle = '#C96A44';
   c.strokeStyle = '#43301D';
   c.lineWidth = 2.2;
@@ -441,7 +620,6 @@ export function drawWoodenFoxBike(
   c.fill();
   c.stroke();
 
-  // Full-body cute bear seated & holding handlebars
   drawCuteBear(c, -2, -24, 0.62, skinKey, {
     leftArm: -1.1,
     rightArm: 1.25,
@@ -453,7 +631,6 @@ export function drawWoodenFoxBike(
     scarfWave: 0.7
   });
 
-  // Handlebar post + cute Fox ear shield at front
   c.strokeStyle = '#8F6537';
   c.lineWidth = 4;
   c.beginPath();
@@ -541,37 +718,109 @@ export function BearAvatar({
   );
 }
 
+/**
+ * Rep-by-Rep Exercise Coach:
+ * - Plays 1 full realistic demonstration when an island opens, then rests at starting stance ('idle').
+ * - Replays 1 single rep each time parent/child taps "+1 LƯỢT" (`repTrigger` increments) or clicks "↻ Xem lại mẫu".
+ * - Supports live hold pose while duration timer is running (`isHoldingTime`) and celebration pose when finished (`isCompleted`).
+ */
 export function BearExerciseDemo({
   toyId,
   missionIdx,
   missionName,
   skin = 'cacao',
   hasCape = false,
-  celebrateTick = 0
+  repTrigger = 0,
+  isHoldingTime = false,
+  isCompleted = false
 }: {
   toyId: string;
   missionIdx: number;
   missionName: string;
   skin?: string;
   hasCape?: boolean;
-  celebrateTick?: number;
+  repTrigger?: number;
+  isHoldingTime?: boolean;
+  isCompleted?: boolean;
 }) {
   const cvRef = useRef<HTMLCanvasElement | null>(null);
-  const boostRef = useRef(0);
+  const [phaseLabel, setPhaseLabel] = useState<'demo' | 'idle' | 'holding' | 'done'>('demo');
+  const prevRepRef = useRef(repTrigger);
 
-  useEffect(() => {
-    if (celebrateTick > 0) {
-      boostRef.current = 1.0;
+  const animRef = useRef({
+    mode: 'demo' as 'demo' | 'idle' | 'holding' | 'done',
+    p: 0, // 0..1 inside a single rep
+    idleT: 0,
+    sparkles: [] as { x: number; y: number; vx: number; vy: number; life: number }[]
+  });
+
+  function spawnSparkles(cx = 260, cy = 150) {
+    for (let i = 0; i < 14; i++) {
+      animRef.current.sparkles.push({
+        x: cx,
+        y: cy,
+        vx: (Math.random() - 0.5) * 6,
+        vy: (Math.random() - 0.75) * 6,
+        life: 36
+      });
     }
-  }, [celebrateTick]);
+  }
+
+  // Trigger 1 fresh demo whenever island or toy changes
+  useEffect(() => {
+    animRef.current.mode = isCompleted ? 'done' : 'demo';
+    animRef.current.p = 0;
+    setPhaseLabel(animRef.current.mode);
+  }, [toyId, missionIdx]);
+
+  // Trigger 1 single rep whenever +1 LƯỢT is tapped
+  useEffect(() => {
+    if (repTrigger > prevRepRef.current) {
+      prevRepRef.current = repTrigger;
+      animRef.current.mode = 'demo';
+      animRef.current.p = 0;
+      setPhaseLabel('demo');
+      spawnSparkles(260, 145);
+    }
+  }, [repTrigger]);
+
+  // Sync hold timer & completion
+  useEffect(() => {
+    if (isCompleted && animRef.current.mode !== 'demo') {
+      animRef.current.mode = 'done';
+      setPhaseLabel('done');
+    } else if (isHoldingTime) {
+      animRef.current.mode = 'holding';
+      setPhaseLabel('holding');
+    } else if (animRef.current.mode === 'holding') {
+      animRef.current.mode = 'idle';
+      animRef.current.p = 0;
+      setPhaseLabel('idle');
+    }
+  }, [isHoldingTime, isCompleted]);
+
+  function replayOnce() {
+    animRef.current.mode = 'demo';
+    animRef.current.p = 0;
+    setPhaseLabel('demo');
+  }
 
   useEffect(() => {
     let raf = 0;
-    let t = 0;
 
     const loop = () => {
-      t += 0.025;
-      if (boostRef.current > 0) boostRef.current = Math.max(0, boostRef.current - 0.022);
+      const st = animRef.current;
+      st.idleT += 0.04;
+
+      if (st.mode === 'demo') {
+        st.p += 0.0085; // ~1.95s smooth single rep
+        if (st.p >= 1) {
+          st.p = 0;
+          st.mode = isCompleted ? 'done' : isHoldingTime ? 'holding' : 'idle';
+          setPhaseLabel(st.mode);
+        }
+      }
+
       const cv = cvRef.current;
       if (cv) {
         const c = cv.getContext('2d');
@@ -580,7 +829,6 @@ export function BearExerciseDemo({
           const H = cv.height;
           c.clearRect(0, 0, W, H);
 
-          // Warm cream storybook backdrop + soft floor mat
           const grad = c.createLinearGradient(0, 0, 0, H);
           grad.addColorStop(0, '#FFF8E8');
           grad.addColorStop(1, '#FFF1D4');
@@ -597,18 +845,21 @@ export function BearExerciseDemo({
           c.lineTo(W, floorY);
           c.stroke();
 
-          // Soft safety mat under bear
           c.fillStyle = '#CFE0B0';
           c.beginPath();
-          c.roundRect(70, floorY - 5, W - 140, 14, 7);
+          c.roundRect(65, floorY - 5, W - 130, 14, 7);
           c.fill();
 
-          const blink = Math.sin(t * 0.7) > 0.96;
-          const hop = boostRef.current > 0 ? Math.sin(boostRef.current * Math.PI) * 28 : 0;
+          const p = st.mode === 'demo' ? st.p : 0;
+          const isIdle = st.mode === 'idle';
+          const isHolding = st.mode === 'holding';
+          const isDone = st.mode === 'done';
+          const breathe = Math.sin(st.idleT) * 2;
+          const blink = Math.sin(st.idleT * 0.45) > 0.96;
+          const activeSwing = (cycles = 1) => Math.sin(p * Math.PI * 2 * cycles);
 
-          // Helper to draw wooden A-frame Xadu / Slide / Pikler props cleanly
+          // ========= RENDER MISSION-ACCURATE SCENE + SINGLE REP / IDLE =========
           if (toyId === 'xadu-full') {
-            // Wooden & metal Xadu frame
             c.strokeStyle = '#8F6537';
             c.lineWidth = 8;
             c.beginPath();
@@ -619,8 +870,8 @@ export function BearExerciseDemo({
             c.stroke();
 
             if (missionIdx === 0) {
-              // Đảo 1: Đu dây / đu xà qua lại
-              const ang = Math.sin(t * 2.2) * 0.55;
+              // Đu dây: 1 chu kỳ đu qua -> đu lại -> về giữa nghỉ
+              const ang = st.mode === 'demo' ? Math.sin(p * Math.PI * 2) * 0.62 : Math.sin(st.idleT * 0.6) * 0.04;
               const ax = 260;
               const ay = 42;
               const rLen = 96;
@@ -632,25 +883,24 @@ export function BearExerciseDemo({
               c.moveTo(ax, ay);
               c.lineTo(gx, gy);
               c.stroke();
-              // Rope ring
               c.strokeStyle = '#D95D39';
               c.beginPath();
               c.arc(gx, gy, 8, 0, Math.PI * 2);
               c.stroke();
 
-              drawCuteBear(c, gx, gy + 48 - hop, 0.96, skin, {
+              drawCuteBear(c, gx, gy + 48, 0.96, skin, {
                 leftArm: -2.75,
                 rightArm: 2.75,
-                leftLeg: 0.28 + Math.sin(t * 2.2) * 0.35,
-                rightLeg: -0.15 + Math.sin(t * 2.2) * 0.35,
+                leftLeg: 0.25 + ang * 0.5,
+                rightLeg: -0.15 + ang * 0.5,
                 bodyTilt: -ang * 0.55,
-                mood: 'excited',
+                mood: st.mode === 'demo' || isDone ? 'excited' : 'happy',
                 blink,
                 hasCape,
-                scarfWave: Math.abs(Math.sin(t * 2.2))
+                scarfWave: Math.abs(ang)
               });
             } else if (missionIdx === 1) {
-              // Đảo 2: Leo bậc lên xuống
+              // Leo bậc: leo lên đỉnh thang rồi leo xuống lại chân thang (1 lượt hoàn chỉnh)
               c.strokeStyle = '#C08A5A';
               c.lineWidth = 6;
               [175, 225].forEach((lx) => {
@@ -666,20 +916,19 @@ export function BearExerciseDemo({
                 c.lineTo(225, ry);
                 c.stroke();
               }
-              const climbCycle = (Math.sin(t * 1.7) + 1) / 2;
-              const by = floorY - 38 - climbCycle * 92;
-              const step = Math.sin(t * 6.5);
-              drawCuteBear(c, 200, by - hop, 0.9, skin, {
-                leftArm: -2.4 + step * 0.45,
-                rightArm: 2.4 + step * 0.45,
-                leftLeg: -0.3 + step * 0.4,
-                rightLeg: 0.3 + step * 0.4,
-                mood: 'focus',
+              const climbH = st.mode === 'demo' ? Math.sin(p * Math.PI) * 102 : 0;
+              const step = st.mode === 'demo' ? Math.sin(p * Math.PI * 6) * 0.45 : 0;
+              drawCuteBear(c, 200, floorY - 36 - climbH + (isIdle ? breathe * 0.4 : 0), 0.9, skin, {
+                leftArm: st.mode === 'demo' ? -2.4 + step : -0.4,
+                rightArm: st.mode === 'demo' ? 2.4 + step : 0.4,
+                leftLeg: step,
+                rightLeg: -step,
+                mood: st.mode === 'demo' ? 'focus' : 'happy',
                 blink,
                 hasCape
               });
             } else if (missionIdx === 2) {
-              // Đảo 3: Cầu trượt tiếp đất 2 chân
+              // Cầu trượt: xuất phát đầu dốc -> trượt xuống -> đứng vẫy tay -> về đầu dốc chuẩn bị
               c.strokeStyle = '#C08A5A';
               c.lineWidth = 14;
               c.lineCap = 'round';
@@ -687,143 +936,197 @@ export function BearExerciseDemo({
               c.moveTo(150, 90);
               c.quadraticCurveTo(235, 165, 360, floorY - 4);
               c.stroke();
-              const prog = (t * 0.55) % 1;
-              const bx = 160 + prog * 195;
-              const by = 82 + prog * (floorY - 122);
-              const landed = prog > 0.78;
-              drawCuteBear(c, bx, by - hop, 0.92, skin, {
-                leftArm: landed ? -2.2 : -1.4,
-                rightArm: landed ? 2.2 : 1.4,
-                leftLeg: landed ? -0.12 : 0.4,
-                rightLeg: landed ? 0.12 : 0.65,
-                bodyTilt: landed ? 0 : -0.35,
-                mood: 'excited',
+              const slideP = st.mode === 'demo' ? Math.min(1, p / 0.78) : 0;
+              const bx = 160 + slideP * 195;
+              const by = 82 + slideP * (floorY - 120);
+              const landed = st.mode === 'demo' && p >= 0.78;
+              drawCuteBear(c, bx, by + (isIdle ? breathe * 0.4 : 0), 0.92, skin, {
+                leftArm: landed || isDone ? -2.2 : -1.2,
+                rightArm: landed || isDone ? 2.2 : 1.2,
+                leftLeg: landed ? -0.1 : 0.4,
+                rightLeg: landed ? 0.1 : 0.6,
+                bodyTilt: landed || isIdle ? 0 : -0.35,
+                mood: st.mode === 'demo' || isDone ? 'excited' : 'happy',
                 blink,
                 hasCape
               });
             } else if (missionIdx === 3) {
-              // Đảo 4: Bám xà treo người đếm giây
-              const sway = Math.sin(t * 2) * 0.08;
-              drawCuteBear(c, 260, 108 - hop, 0.98, skin, {
-                leftArm: -2.95,
-                rightArm: 2.95,
+              // Đảo Treo Người: đứng dưới sàn khi nghỉ; nhấc chân treo xà khi đang giữ đếm giây hoặc đang làm mẫu
+              const active = st.mode === 'demo' || isHolding;
+              const hangLift = active ? 88 : 0;
+              const sway = active ? Math.sin(st.idleT * 1.6) * 0.08 : 0;
+              drawCuteBear(c, 260, floorY - 36 - hangLift + (isIdle ? breathe * 0.4 : 0), 0.96, skin, {
+                leftArm: active ? -2.95 : -2.6,
+                rightArm: active ? 2.95 : 2.6,
                 leftLeg: -0.05 + sway,
                 rightLeg: 0.05 + sway,
                 bodyTilt: sway,
-                mood: 'focus',
+                mood: active ? 'focus' : 'happy',
                 blink,
                 hasCape
               });
             } else {
-              // Đảo 5: Nhảy tiếp đất giữ tư thế vững
-              const cycle = (t * 0.65) % 1;
-              const jumping = cycle < 0.45;
-              const jumpP = cycle / 0.45;
-              const bx = jumping ? 190 + jumpP * 115 : 305;
-              const by = jumping ? floorY - 42 - Math.sin(jumpP * Math.PI) * 68 : floorY - 36;
-              drawCuteBear(c, bx, by - hop, 0.96, skin, {
-                leftArm: -2.1,
-                rightArm: 2.1,
-                leftLeg: jumping ? -0.35 : -0.2,
-                rightLeg: jumping ? 0.35 : 0.2,
-                squat: !jumping ? 0.8 : 0,
-                mood: 'excited',
+              // Đảo Tiếp Đất: đứng trên bậc thấp -> bật nhảy -> tiếp đất khuỵu gối -> trở về bậc
+              c.fillStyle = '#C08A5A';
+              c.fillRect(148, 152, 60, floorY - 152);
+              let bx = 178;
+              let by = 116;
+              let squat = 0;
+              if (st.mode === 'demo') {
+                if (p < 0.52) {
+                  const jp = p / 0.52;
+                  bx = 178 + jp * 135;
+                  by = 116 - Math.sin(jp * Math.PI) * 52 + jp * (floorY - 36 - 116);
+                } else {
+                  bx = 313;
+                  by = floorY - 36;
+                  squat = 0.85;
+                }
+              }
+              drawCuteBear(c, bx, by + (isIdle ? breathe * 0.4 : 0), 0.94, skin, {
+                leftArm: st.mode === 'demo' || isDone ? -2.1 : -0.4,
+                rightArm: st.mode === 'demo' || isDone ? 2.1 : 0.4,
+                squat,
+                mood: st.mode === 'demo' || isDone ? 'excited' : 'happy',
                 blink,
                 hasCape: true
               });
             }
           } else if (toyId === 'pikler-tri') {
-            // Pikler triangle frame
-            c.strokeStyle = '#8F6537';
-            c.lineWidth = 8;
-            c.beginPath();
-            c.moveTo(155, floorY);
-            c.lineTo(260, 74);
-            c.lineTo(365, floorY);
-            c.stroke();
-            [0.25, 0.5, 0.75].forEach((r) => {
-              c.fillStyle = '#C08A5A';
-              c.beginPath();
-              c.arc(155 + (260 - 155) * r, floorY + (74 - floorY) * r, 5, 0, Math.PI * 2);
-              c.arc(365 + (260 - 365) * r, floorY + (74 - floorY) * r, 5, 0, Math.PI * 2);
-              c.fill();
-            });
-
             if (missionIdx === 1) {
-              // Chui qua hầm Pikler
-              const px = 140 + ((t * 52) % 240);
-              drawCuteBear(c, px, floorY - 24 - hop, 0.85, skin, {
-                bodyTilt: 1.15,
-                leftArm: -1.1 + Math.sin(t * 7) * 0.4,
-                rightArm: 1.1 - Math.sin(t * 7) * 0.4,
-                leftLeg: Math.sin(t * 7) * 0.4,
-                rightLeg: -Math.sin(t * 7) * 0.4,
-                mood: 'happy',
-                blink,
-                hasCape
+              // Đảo Đường Hầm Pikler — CHIỀU SÂU 3D THỰC TẾ (Gấu bò ngang CHUI XUYÊN QUA giữa chân sau và chân trước!)
+              // 1. Chân sau tam giác Pikler (vẽ phía sau Gấu)
+              c.strokeStyle = '#7A5230';
+              c.lineWidth = 8;
+              c.beginPath();
+              c.moveTo(155, floorY);
+              c.lineTo(260, 74);
+              c.lineTo(365, floorY);
+              c.stroke();
+
+              // Thanh ngang đỉnh kết nối
+              c.strokeStyle = '#A87447';
+              c.lineWidth = 7;
+              c.beginPath();
+              c.moveTo(255, 74);
+              c.lineTo(278, 86);
+              c.stroke();
+
+              // 2. Gấu Ca Cao BÒ NGANG thực tế chui qua hầm từ trái sang phải (hoặc chờ ở cửa hầm)
+              const bx = st.mode === 'demo' ? 105 + p * 310 : 108;
+              const crawlPhase = st.mode === 'demo' ? p * Math.PI * 8 : 0;
+              drawCrawlingBear(c, bx, floorY - 1, 0.94, skin, crawlPhase, { hasCape, blink });
+
+              // 3. Chân trước tam giác Pikler (vẽ ĐÈ LÊN TRÊN Gấu để tạo cảm giác chui vào trong đường hầm thật!)
+              c.strokeStyle = '#C08A5A';
+              c.lineWidth = 8;
+              c.beginPath();
+              c.moveTo(175, floorY + 2);
+              c.lineTo(278, 86);
+              c.lineTo(385, floorY + 2);
+              c.stroke();
+
+              // Các thanh bậc thang phía trước
+              [0.32, 0.62].forEach((r) => {
+                c.fillStyle = '#E8C88A';
+                c.strokeStyle = '#43301D';
+                c.lineWidth = 1.6;
+                c.beginPath();
+                c.arc(175 + (278 - 175) * r, floorY + 2 + (86 - floorY - 2) * r, 4.5, 0, Math.PI * 2);
+                c.arc(385 + (278 - 385) * r, floorY + 2 + (86 - floorY - 2) * r, 4.5, 0, Math.PI * 2);
+                c.fill();
+                c.stroke();
               });
             } else if (missionIdx === 2) {
-              // Dốc trượt Pikler
+              // Đảo Dốc Trượt Pikler
+              c.strokeStyle = '#8F6537';
+              c.lineWidth = 8;
+              c.beginPath();
+              c.moveTo(135, floorY);
+              c.lineTo(225, 86);
+              c.lineTo(315, floorY);
+              c.stroke();
               c.strokeStyle = '#C08A5A';
               c.lineWidth = 12;
               c.beginPath();
-              c.moveTo(260, 86);
-              c.lineTo(425, floorY - 4);
+              c.moveTo(225, 92);
+              c.lineTo(410, floorY - 4);
               c.stroke();
-              const prog = (t * 0.55) % 1;
-              drawCuteBear(c, 265 + prog * 145, 76 + prog * (floorY - 114) - hop, 0.9, skin, {
-                leftArm: -1.5,
-                rightArm: 1.5,
-                leftLeg: 0.45,
-                rightLeg: 0.65,
-                bodyTilt: -0.3,
-                mood: 'excited',
+
+              const slideP = st.mode === 'demo' ? Math.min(1, p / 0.8) : 0;
+              drawCuteBear(c, 228 + slideP * 165, 80 + slideP * (floorY - 116) + (isIdle ? breathe * 0.4 : 0), 0.9, skin, {
+                leftArm: -1.4,
+                rightArm: 1.4,
+                bodyTilt: st.mode === 'demo' && p < 0.8 ? -0.32 : 0,
+                mood: st.mode === 'demo' || isDone ? 'excited' : 'happy',
                 blink,
                 hasCape
               });
             } else if (missionIdx === 3) {
-              // Đứng thăng bằng trên bậc thấp
-              const sway = Math.sin(t * 2.4) * 0.12;
-              drawCuteBear(c, 210, floorY - 58 - hop, 0.92, skin, {
-                leftArm: -1.55 + sway,
-                rightArm: 1.55 + sway,
-                bodyTilt: sway * 0.8,
-                mood: 'focus',
+              // Đảo Thăng Bằng trên bậc thấp nhất (tĩnh khi nghỉ, dang tay giữ thăng bằng khi đang đếm giây/làm mẫu)
+              c.strokeStyle = '#8F6537';
+              c.lineWidth = 8;
+              c.beginPath();
+              c.moveTo(155, floorY);
+              c.lineTo(260, 74);
+              c.lineTo(365, floorY);
+              c.stroke();
+              c.strokeStyle = '#D98E0B';
+              c.lineWidth = 7;
+              c.beginPath();
+              c.moveTo(175, floorY - 28);
+              c.lineTo(345, floorY - 28);
+              c.stroke();
+
+              const active = st.mode === 'demo' || isHolding;
+              const sway = active ? Math.sin(st.idleT * 1.5) * 0.14 : 0;
+              drawCuteBear(c, 200, floorY - 62 + (isIdle ? breathe * 0.4 : 0), 0.92, skin, {
+                leftArm: active ? -1.65 + sway : -0.4,
+                rightArm: active ? 1.65 + sway : 0.4,
+                bodyTilt: sway * 0.75,
+                mood: active ? 'focus' : 'happy',
                 blink,
                 hasCape
               });
             } else {
-              // Leo qua đỉnh tam giác Pikler
-              const prog = (Math.sin(t * 1.4) + 1) / 2;
-              const bx = 170 + prog * 180;
-              const by = floorY - 36 - Math.sin(prog * Math.PI) * 124;
-              drawCuteBear(c, bx, by - hop, 0.88, skin, {
-                leftArm: -2.2 + Math.sin(t * 6) * 0.35,
-                rightArm: 2.2 - Math.sin(t * 6) * 0.35,
-                leftLeg: Math.sin(t * 6) * 0.35,
-                rightLeg: -Math.sin(t * 6) * 0.35,
-                mood: 'happy',
+              // Đảo Tam Giác / Vòng Quanh: leo qua đỉnh Pikler 1 lượt rồi trở về chân bên trái
+              c.strokeStyle = '#8F6537';
+              c.lineWidth = 8;
+              c.beginPath();
+              c.moveTo(155, floorY);
+              c.lineTo(260, 74);
+              c.lineTo(365, floorY);
+              c.stroke();
+              const climbP = st.mode === 'demo' ? p : 0;
+              const bx = 165 + climbP * 190;
+              const by = floorY - 36 - Math.sin(climbP * Math.PI) * 124;
+              const step = st.mode === 'demo' ? Math.sin(p * Math.PI * 8) * 0.35 : 0;
+              drawCuteBear(c, bx, by + (isIdle ? breathe * 0.4 : 0), 0.88, skin, {
+                leftArm: st.mode === 'demo' ? -2.2 + step : -0.4,
+                rightArm: st.mode === 'demo' ? 2.2 - step : 0.4,
+                leftLeg: step,
+                rightLeg: -step,
+                mood: st.mode === 'demo' || isDone ? 'excited' : 'happy',
                 blink,
                 hasCape
               });
             }
           } else if (toyId === 'horse') {
-            // Wooden rocking horse
-            const rockFreq = missionIdx === 4 ? 4.4 : 2.1;
-            const frozen = missionIdx === 3 && Math.sin(t * 0.9) > 0.35;
-            const rockAng = frozen ? 0 : Math.sin(t * rockFreq) * (missionIdx === 4 ? 0.25 : 0.16);
+            const rockAng =
+              st.mode === 'demo'
+                ? missionIdx === 3 && p > 0.68
+                  ? 0
+                  : Math.sin(p * Math.PI * (missionIdx === 4 ? 6 : 2)) * 0.22
+                : Math.sin(st.idleT * 0.5) * 0.02;
+
             c.save();
             c.translate(260, floorY - 20);
             c.rotate(rockAng);
-
-            // Curved wooden rocker
             c.strokeStyle = '#8F6537';
             c.lineWidth = 9;
             c.beginPath();
             c.arc(0, -48, 66, 0.55, Math.PI - 0.55);
             c.stroke();
-
-            // Horse body + head
             c.fillStyle = '#C08A5A';
             c.strokeStyle = '#43301D';
             c.lineWidth = 2.4;
@@ -840,28 +1143,26 @@ export function BearExerciseDemo({
             c.fill();
             c.stroke();
 
-            // Cute bear sitting on horse!
-            drawCuteBear(c, -2, -62 - hop, 0.9, skin, {
-              leftArm: missionIdx === 1 ? -2.4 + Math.sin(t * 6) * 0.45 : -0.8,
+            drawCuteBear(c, -2, -62, 0.9, skin, {
+              leftArm: missionIdx === 1 && st.mode === 'demo' ? -2.4 + Math.sin(p * Math.PI * 6) * 0.45 : -0.8,
               rightArm: 1.25,
               leftLeg: 0.45,
               rightLeg: 0.65,
-              mood: frozen ? 'focus' : 'excited',
+              mood: st.mode === 'demo' || isDone ? 'excited' : 'happy',
               blink,
               hasCape
             });
             c.restore();
 
-            if (frozen) {
+            if (missionIdx === 3 && st.mode === 'demo' && p > 0.68) {
               c.fillStyle = '#C96A44';
               c.font = '900 18px Baloo 2, sans-serif';
               c.textAlign = 'center';
-              c.fillText('🛑 DỪNG ĐÚNG LÚC!', W / 2, 42);
+              c.fillText('🛑 DỪNG ĐÚNG LÚC!', W / 2, 56);
             }
           } else if (toyId === 'ride-fox') {
-            // Floor pillows for slalom / finish tape
             if (missionIdx === 1) {
-              [190, 290, 390].forEach((px, idx) => drawCutePillow(c, px, idx % 2 === 0 ? floorY - 38 : floorY - 10, 36, 22));
+              [190, 290, 390].forEach((px, idx) => drawCutePillow(c, px, idx % 2 === 0 ? floorY - 36 : floorY - 10, 36, 22));
             } else if (missionIdx === 2 || missionIdx === 3) {
               c.strokeStyle = '#C96A44';
               c.lineWidth = 5;
@@ -873,13 +1174,12 @@ export function BearExerciseDemo({
               c.fillRect(410, floorY - 70, 34, 22);
             }
 
-            const speed = missionIdx === 3 && ((t * 0.45) % 1) > 0.68 ? 0 : 1;
-            const prog = missionIdx === 3 ? Math.min(0.68, (t * 0.45) % 1) : (t * 0.38) % 1;
-            const rx = 85 + prog * 340;
-            const ry = missionIdx === 1 ? floorY - 22 + Math.sin(prog * Math.PI * 3) * 14 : floorY - 22;
-            drawWoodenFoxBike(c, rx, ry - hop, speed ? t * 7 : 0, skin, hasCape, 'happy');
+            const rideP = st.mode === 'demo' ? (missionIdx === 3 ? Math.min(0.75, p * 0.9) : p) : 0;
+            const rx = 88 + rideP * 335;
+            const ry = missionIdx === 1 ? floorY - 22 + Math.sin(rideP * Math.PI * 3) * 14 : floorY - 22;
+            const wheelRot = st.mode === 'demo' && !(missionIdx === 3 && p > 0.8) ? p * Math.PI * 8 : 0;
+            drawWoodenFoxBike(c, rx, ry, wheelRot, skin, hasCape, st.mode === 'demo' ? 'excited' : 'happy');
           } else if (toyId === 'slide-std') {
-            // Standalone wooden slide
             c.strokeStyle = '#8F6537';
             c.lineWidth = 7;
             c.beginPath();
@@ -894,42 +1194,40 @@ export function BearExerciseDemo({
             c.stroke();
 
             if (missionIdx === 1) {
-              const climb = (Math.sin(t * 1.8) + 1) / 2;
-              drawCuteBear(c, 155, floorY - 36 - climb * 110 - hop, 0.9, skin, {
-                leftArm: -2.3 + Math.sin(t * 6) * 0.4,
-                rightArm: 2.3 - Math.sin(t * 6) * 0.4,
-                mood: 'focus',
+              const climb = st.mode === 'demo' ? Math.sin(p * Math.PI) * 110 : 0;
+              drawCuteBear(c, 155, floorY - 36 - climb, 0.9, skin, {
+                leftArm: st.mode === 'demo' ? -2.3 + Math.sin(p * Math.PI * 6) * 0.4 : -0.4,
+                rightArm: st.mode === 'demo' ? 2.3 - Math.sin(p * Math.PI * 6) * 0.4 : 0.4,
+                mood: st.mode === 'demo' ? 'focus' : 'happy',
                 blink,
                 hasCape
               });
             } else {
-              const prog = (t * 0.55) % 1;
-              const bx = 165 + prog * 215;
-              const by = 72 + prog * (floorY - 110);
-              const land = prog > 0.78;
-              drawCuteBear(c, bx, by - hop, 0.92, skin, {
-                leftArm: land || missionIdx === 2 ? -2.2 : -1.3,
-                rightArm: land || missionIdx === 2 ? 2.2 : 1.3,
-                bodyTilt: land ? 0 : -0.3,
-                mood: 'excited',
+              const slideP = st.mode === 'demo' ? Math.min(1, p / 0.8) : 0;
+              const land = st.mode === 'demo' && p >= 0.8;
+              drawCuteBear(c, 165 + slideP * 215, 72 + slideP * (floorY - 110), 0.92, skin, {
+                leftArm: land || missionIdx === 2 || isDone ? -2.2 : -1.2,
+                rightArm: land || missionIdx === 2 || isDone ? 2.2 : 1.2,
+                bodyTilt: land || isIdle ? 0 : -0.3,
+                mood: st.mode === 'demo' || isDone ? 'excited' : 'happy',
                 blink,
                 hasCape: hasCape || missionIdx === 2
               });
             }
           } else {
-            // trial-home: exercises at home without equipment
+            // trial-home
             if (missionIdx === 0) {
-              // Nhảy qua 3 gối
-              [170, 260, 350].forEach((px) => drawCutePillow(c, px, floorY - 10, 42, 24));
-              const prog = (t * 0.42) % 1;
-              const bx = 110 + prog * 300;
-              const jumpArc = Math.abs(Math.sin(prog * Math.PI * 3)) * 66;
-              drawCuteBear(c, bx, floorY - 38 - jumpArc - hop, 0.92, skin, {
-                leftArm: -2.0,
-                rightArm: 2.0,
-                leftLeg: jumpArc > 15 ? -0.35 : -0.1,
-                rightLeg: jumpArc > 15 ? 0.35 : 0.1,
-                mood: 'excited',
+              // Nhảy qua 3 gối từng nhịp 1 lượt -> quay về đầu thảm
+              [175, 260, 345].forEach((px) => drawCutePillow(c, px, floorY - 10, 40, 23));
+              const jumpP = st.mode === 'demo' ? p : 0;
+              const bx = 110 + jumpP * 300;
+              const jumpArc = st.mode === 'demo' ? Math.abs(Math.sin(jumpP * Math.PI * 3)) * 66 : 0;
+              drawCuteBear(c, bx, floorY - 38 - jumpArc + (isIdle ? breathe * 0.4 : 0), 0.92, skin, {
+                leftArm: st.mode === 'demo' ? -2.0 : -0.35,
+                rightArm: st.mode === 'demo' ? 2.0 : 0.35,
+                leftLeg: jumpArc > 15 ? -0.35 : -0.08,
+                rightLeg: jumpArc > 15 ? 0.35 : 0.08,
+                mood: st.mode === 'demo' || isDone ? 'excited' : 'happy',
                 blink,
                 hasCape
               });
@@ -941,45 +1239,47 @@ export function BearExerciseDemo({
               c.moveTo(110, floorY + 2);
               c.lineTo(410, floorY + 2);
               c.stroke();
-              const bx = 140 + ((Math.sin(t * 1.1) + 1) / 2) * 240;
-              const sway = Math.sin(t * 3.5) * 0.12;
-              drawCuteBear(c, bx, floorY - 36 - hop, 0.94, skin, {
-                leftArm: -1.6 + sway,
-                rightArm: 1.6 + sway,
-                leftLeg: Math.sin(t * 5) * 0.35,
-                rightLeg: -Math.sin(t * 5) * 0.35,
-                bodyTilt: sway * 0.7,
-                mood: 'focus',
+              const walkP = st.mode === 'demo' ? p : 0;
+              const bx = 130 + walkP * 260;
+              const sway = st.mode === 'demo' ? Math.sin(p * Math.PI * 6) * 0.14 : 0;
+              drawCuteBear(c, bx, floorY - 36 + (isIdle ? breathe * 0.4 : 0), 0.94, skin, {
+                leftArm: st.mode === 'demo' ? -1.6 + sway : -0.4,
+                rightArm: st.mode === 'demo' ? 1.6 + sway : 0.4,
+                leftLeg: sway * 2,
+                rightLeg: -sway * 2,
+                bodyTilt: sway * 0.6,
+                mood: st.mode === 'demo' ? 'focus' : 'happy',
                 blink,
                 hasCape
               });
             } else if (missionIdx === 2) {
-              // Bò chui dưới gầm bàn
+              // Bò chui ngang dưới gầm bàn — CHIỀU SÂU 3D THỰC TẾ (Gấu bò ngang lọt giữa chân sau và chân trước bàn)
+              // 1. Chân sau bàn (vẽ phía sau Gấu)
+              c.fillStyle = '#8F6537';
+              c.fillRect(156, 138, 11, floorY - 138);
+              c.fillRect(344, 138, 11, floorY - 138);
+
+              // 2. Gấu bò ngang trên 4 chân
+              const bx = st.mode === 'demo' ? 100 + p * 320 : 102;
+              const crawlPhase = st.mode === 'demo' ? p * Math.PI * 8 : 0;
+              drawCrawlingBear(c, bx, floorY - 1, 0.94, skin, crawlPhase, { hasCape, blink });
+
+              // 3. Chân trước & mặt bàn gỗ (vẽ phía trước Gấu)
               c.fillStyle = '#C08A5A';
-              c.fillRect(150, 128, 220, 14);
-              c.fillRect(160, 142, 12, floorY - 142);
-              c.fillRect(348, 142, 12, floorY - 142);
-              const bx = 135 + ((t * 55) % 260);
-              drawCuteBear(c, bx, floorY - 22 - hop, 0.86, skin, {
-                bodyTilt: 1.15,
-                leftArm: -1.1 + Math.sin(t * 7) * 0.4,
-                rightArm: 1.1 - Math.sin(t * 7) * 0.4,
-                leftLeg: Math.sin(t * 7) * 0.4,
-                rightLeg: -Math.sin(t * 7) * 0.4,
-                mood: 'happy',
-                blink,
-                hasCape
-              });
+              c.fillRect(145, 128, 230, 14);
+              c.fillRect(166, 142, 12, floorY - 140);
+              c.fillRect(354, 142, 12, floorY - 140);
             } else if (missionIdx === 3) {
-              // Hạc đứng 1 chân giang tay
-              const sway = Math.sin(t * 2.4) * 0.1;
-              drawCuteBear(c, 260, floorY - 38 - hop, 0.98, skin, {
-                leftArm: -1.75 + sway,
-                rightArm: 1.75 + sway,
+              // Hạc đứng 1 chân (chỉ nâng 1 chân giữ thăng bằng khi đang đếm giây / làm mẫu)
+              const active = st.mode === 'demo' || isHolding;
+              const sway = active ? Math.sin(st.idleT * 1.4) * 0.1 : 0;
+              drawCuteBear(c, 260, floorY - 38 + (isIdle ? breathe * 0.4 : 0), 0.98, skin, {
+                leftArm: active ? -1.75 + sway : -0.35,
+                rightArm: active ? 1.75 + sway : 0.35,
                 leftLeg: 0.05,
-                rightLeg: 1.05,
+                rightLeg: active ? 1.05 : 0.05,
                 bodyTilt: sway * 0.8,
-                mood: 'focus',
+                mood: active ? 'focus' : 'happy',
                 blink,
                 hasCape
               });
@@ -987,42 +1287,82 @@ export function BearExerciseDemo({
               // Siêu nhân tiếp đất từ bậc thấp
               c.fillStyle = '#C08A5A';
               c.fillRect(130, floorY - 36, 75, 36);
-              const cyc = (t * 0.6) % 1;
-              const jump = cyc < 0.45;
-              const jp = cyc / 0.45;
-              const bx = jump ? 168 + jp * 130 : 298;
-              const by = jump ? floorY - 72 - Math.sin(jp * Math.PI) * 55 : floorY - 36;
-              drawCuteBear(c, bx, by - hop, 0.95, skin, {
-                leftArm: -2.2,
-                rightArm: 2.2,
-                squat: !jump ? 0.75 : 0,
-                mood: 'excited',
+              let bx = 168;
+              let by = floorY - 72;
+              let squat = 0;
+              if (st.mode === 'demo') {
+                if (p < 0.55) {
+                  const jp = p / 0.55;
+                  bx = 168 + jp * 135;
+                  by = floorY - 72 - Math.sin(jp * Math.PI) * 58 + jp * 36;
+                } else {
+                  bx = 303;
+                  by = floorY - 36;
+                  squat = 0.8;
+                }
+              }
+              drawCuteBear(c, bx, by + (isIdle ? breathe * 0.4 : 0), 0.95, skin, {
+                leftArm: st.mode === 'demo' || isDone ? -2.2 : -0.4,
+                rightArm: st.mode === 'demo' || isDone ? 2.2 : 0.4,
+                squat,
+                mood: st.mode === 'demo' || isDone ? 'excited' : 'happy',
                 blink,
                 hasCape: true
               });
             }
           }
 
-          // Top ribbon prompt
+          // Confetti star sparkles on rep trigger
+          st.sparkles = st.sparkles.filter((sp) => {
+            sp.x += sp.vx;
+            sp.y += sp.vy;
+            sp.life -= 1;
+            drawCuteStar(c, sp.x, sp.y, 7, sp.life * 0.2, false);
+            return sp.life > 0;
+          });
+
+          // Top status banner inside demo stage
           c.fillStyle = 'rgba(255,255,255,0.92)';
           c.beginPath();
-          c.roundRect(14, 12, W - 28, 32, 16);
+          c.roundRect(14, 10, W - 28, 30, 15);
           c.fill();
-          c.fillStyle = '#647646';
-          c.font = '800 13px Nunito, sans-serif';
+          c.fillStyle = st.mode === 'demo' ? '#C96A44' : st.mode === 'holding' ? '#647646' : '#43301D';
+          c.font = '800 12.5px Nunito, sans-serif';
           c.textAlign = 'center';
-          c.fillText(`🐻 ${(BEAR_PALETTES[skin] || BEAR_PALETTES.cacao).name} đang làm mẫu: ${missionName}`, W / 2, 32);
+          const bannerText =
+            st.mode === 'demo'
+              ? `🎬 ${(BEAR_PALETTES[skin] || BEAR_PALETTES.cacao).name} đang làm mẫu 1 lượt: ${missionName}`
+              : st.mode === 'holding'
+              ? `⏱️ Gấu đang giữ tư thế cùng bé — Cố lên!`
+              : st.mode === 'done'
+              ? `🎉 Tuyệt vời! Bé & Gấu đã hoàn thành đủ số lượt!`
+              : `👀 Đã làm mẫu xong — Bé tập theo rồi bấm +1 Lượt nhé!`;
+          c.fillText(bannerText, W / 2, 29);
         }
       }
       raf = requestAnimationFrame(loop);
     };
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);
-  }, [toyId, missionIdx, missionName, skin, hasCape]);
+  }, [toyId, missionIdx, missionName, skin, hasCape, isHoldingTime, isCompleted]);
 
   return (
     <div className="bear-demo-wrap">
       <canvas ref={cvRef} width={520} height={268} className="bear-demo-canvas" />
+      <div className="bear-demo-foot">
+        <span className="bear-demo-state">
+          {phaseLabel === 'demo'
+            ? '🐻 Đang làm mẫu 1 lượt...'
+            : phaseLabel === 'holding'
+            ? '⏱️ Đang giữ tư thế...'
+            : phaseLabel === 'done'
+            ? '🏆 Đủ lượt rồi!'
+            : '✅ Gấu đang chờ bé tập'}
+        </span>
+        <button type="button" className="demo-replay-btn" onClick={replayOnce}>
+          ↻ Xem lại mẫu
+        </button>
+      </div>
     </div>
   );
 }
